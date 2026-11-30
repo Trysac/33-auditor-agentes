@@ -14,9 +14,9 @@ Runner: `make ci`
 ## Tasks
 | ID | Task | Specs | Route | Status | Commit |
 |---|---|---|---|---|---|
-| T0 | Reviews saved, SPEC S6, ADR 0010, S5 spec archived | all | inline | done | this commit |
-| T1 | Skipped files in model, walk, outputs, exit codes | S1 | inline | pending | |
-| T2 | Schema ids for scan, rules, policy eval JSON | S2 | inline | pending | |
-| T3 | CLI and limit fixes | S3 | inline | pending | |
-| T4 | ADR 0010 in docs, help, README, CHANGELOG | S4 | inline | pending | |
-| T5 | Phase 3 review and close | all | inline | pending | |
+| T0 | Reviews saved, SPEC S6, ADR 0010, S5 spec archived | all | inline | done | 37ad05c |
+| T1 | Skipped files in model, walk, outputs, exit codes | S1 | inline | done | fe2e742, c929675 |
+| T2 | Schema ids for scan, rules, policy eval JSON | S2 | inline | done | fe2e742, c929675 |
+| T3 | CLI and limit fixes | S3 | inline | done | fe2e742, c929675 |
+| T4 | ADR 0010 in docs, help, README, CHANGELOG | S4 | inline | done | fe2e742, c929675 |
+| T5 | Phase 3 review and close | all | inline | done | this commit |

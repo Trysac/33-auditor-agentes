@@ -45,10 +45,10 @@
 - H14 README status line, `--help`, CHANGELOG `[Unreleased]` SHALL match the binary.
 
 ## Task plan (atomic)
-- [ ] T1 (H1-H5) skipped files in model, scan walk, outputs, exit codes — verify: `make test`
-- [ ] T2 (H6) schema ids for scan, rules, policy eval JSON — verify: `make test`
-- [ ] T3 (H8-H12) CLI and limit fixes — verify: `make test`
-- [ ] T4 (H7, H13, H14) ADR 0010, docs, help, CHANGELOG — verify: `make ci`
+- [x] T1 (H1-H5) skipped files in model, scan walk, outputs, exit codes — verify: `make test`
+- [x] T2 (H6) schema ids for scan, rules, policy eval JSON — verify: `make test`
+- [x] T3 (H8-H12) CLI and limit fixes — verify: `make test`
+- [x] T4 (H7, H13, H14) ADR 0010, docs, help, CHANGELOG — verify: `make ci`
 
 ## Test plan
 - `tests/hardening.rs` (library): oversized root file and oversized walked file → `too_large`; 65 nested directories → `too_deep`; `with_skipped` sorts; SARIF notifications only when skipped; unknown rule has no `ruleIndex`; registry over 1 MiB errors with the file name.

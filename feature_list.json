@@ -301,6 +301,54 @@
         "Check README badge JSON example runs as written"
       ],
       "passes": true
+    },
+    {
+      "id": "F026",
+      "category": "functional",
+      "description": "S6 T1: skipped files (too_large, unreadable, too_deep) in JSON, SARIF, text, stderr and exit codes",
+      "spec_ref": "SPEC.md#H1",
+      "verification_cmd": "python scripts/test-compact.py",
+      "steps": [
+        "Run python scripts/test-compact.py",
+        "Check tests/hardening.rs and tests/cli_hardening.rs pass"
+      ],
+      "passes": true
+    },
+    {
+      "id": "F027",
+      "category": "functional",
+      "description": "S6 T2: schema ids agent-auditor.scan.v1, rules.v1, policy-eval.v1 with tool_version",
+      "spec_ref": "SPEC.md#H6",
+      "verification_cmd": "python scripts/test-compact.py",
+      "steps": [
+        "Run python scripts/test-compact.py",
+        "Check rules --format json has schema and rules"
+      ],
+      "passes": true
+    },
+    {
+      "id": "F028",
+      "category": "functional",
+      "description": "S6 T3: CLI and limit fixes (flag values, registry 1 MiB cap, badge label, policy check stderr, ruleIndex)",
+      "spec_ref": "SPEC.md#H8",
+      "verification_cmd": "python scripts/test-compact.py",
+      "steps": [
+        "Run python scripts/test-compact.py",
+        "Check scan --output --format json exits 2"
+      ],
+      "passes": true
+    },
+    {
+      "id": "F029",
+      "category": "functional",
+      "description": "S6 T4: ADR 0010 compatibility policy in lib docs, help, README and CHANGELOG",
+      "spec_ref": "SPEC.md#H7",
+      "verification_cmd": "python scripts/test-compact.py",
+      "steps": [
+        "Run make ci",
+        "Check sandbox --help says not an isolation boundary"
+      ],
+      "passes": true
     }
   ]
 }
