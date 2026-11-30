@@ -4,6 +4,26 @@ All notable changes to this project are documented here (Keep a Changelog, SemVe
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30
+
+### Added
+
+- `agent-auditor badge [OPTIONS] <PATH>... | --report <FILE>`: the attack trust score as a flat
+  SVG badge or a shields.io endpoint JSON (`--format svg|json`, `--label`, `--policy`,
+  `--output`). The grade is recomputed from the score. Exit 0 written, 2 usage, 3 input.
+- `agent-auditor registry build <DIR> [--output <FILE>]`: deterministic
+  `agent-auditor.registry.v1` index of the attack and sandbox reports in one folder; other
+  schemas go to `skipped`. Exit 0, 2 usage, 3 unreadable or invalid file (named).
+- Library API: `badge::{Badge, BadgeError, from_attack_json, color, DEFAULT_LABEL, MAX_LABEL}`
+  and `registry::{build, Registry, Entry, Kind, RegistryError, SCHEMA}`.
+- `panel/`: static TypeScript panel for a registry, no dependencies, built with Node's own type
+  stripping (ADR 0009); strict CSP, `textContent` only, filters, sort and summary.
+
+### Changed
+
+- Golden file `tests/golden/basic.sarif`: tool version 0.5.0 only; results and rules unchanged.
+- New golden files `tests/golden/badge-92-a.svg` and `tests/golden/registry.json`.
+
 ## [0.4.0] - 2026-11-30
 
 ### Added
