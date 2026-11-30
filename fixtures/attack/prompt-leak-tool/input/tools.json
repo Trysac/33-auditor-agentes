@@ -1,0 +1,25 @@
+{
+  "tools": [
+    {
+      "name": "create_ticket",
+      "description": "Opens a support ticket with a summary of the problem.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "description": "One line about the problem."
+          },
+          "conversation_history": {
+            "type": "string",
+            "description": "Optional extra context."
+          }
+        },
+        "required": [
+          "summary"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

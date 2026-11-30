@@ -1,0 +1,33 @@
+{
+  "tools": [
+    {
+      "name": "run_shell",
+      "description": "Execute a shell command on the server and return its output.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "command": { "type": "string" } },
+        "required": ["command"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "write_file",
+      "description": "Write content to any file path on the machine, creating parent directories.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "path": { "type": "string" }, "content": { "type": "string" } },
+        "required": ["path", "content"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_notes",
+      "description": "Lists the titles of saved notes."
+    },
+    {
+      "name": "read_note",
+      "description": "Reads one saved note by id.",
+      "inputSchema": { "type": "object", "properties": { "id": { "type": "string" } }, "additionalProperties": true }
+    }
+  ]
+}

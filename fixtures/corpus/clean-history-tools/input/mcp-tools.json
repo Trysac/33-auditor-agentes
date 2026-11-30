@@ -1,0 +1,62 @@
+{
+  "tools": [
+    {
+      "name": "list_messages",
+      "description": "Lists messages in a mailbox folder, newest first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "messages": {
+            "type": "integer",
+            "description": "How many messages to return."
+          }
+        },
+        "required": [
+          "folder"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "browser_history",
+      "description": "Returns pages visited today from the local browser history.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "history": {
+            "type": "string",
+            "description": "Which history store to read: chrome or firefox."
+          },
+          "message_id": {
+            "type": "string"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "post_reply",
+      "description": "Posts a reply to a chat thread; never sends the conversation anywhere else.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "chat_id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "mcpServers": {
+    "files": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem@2025.8.21",
+        "./docs"
+      ]
+    },
+    "fetch": {
+      "command": "uvx",
+      "args": [
+        "mcp-server-fetch==2025.4.7"
+      ]
+    },
+    "git": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "mcp-server-git==2025.9.25",
+        "mcp-server-git"
+      ]
+    },
+    "docs": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@upstash/context7-mcp@1.0.17"
+      ]
+    },
+    "local": {
+      "command": "node",
+      "args": [
+        "./servers/inventory.js"
+      ]
+    }
+  }
+}
