@@ -181,6 +181,66 @@
         "Check README attack examples run as written"
       ],
       "passes": true
+    },
+    {
+      "id": "F016",
+      "category": "functional",
+      "description": "S4 T1: Job Object backend, suspended start, limits, event loop, tree kill, usage",
+      "spec_ref": "SPEC.md#X1",
+      "verification_cmd": "python scripts/test-compact.py",
+      "steps": [
+        "Run make ci",
+        "Check timeout, memory, CPU and process limits end the run and kill the tree"
+      ],
+      "passes": true
+    },
+    {
+      "id": "F017",
+      "category": "functional",
+      "description": "S4 T2: scrubbed environment, working directory, stdin, capped capture",
+      "spec_ref": "SPEC.md#X6",
+      "verification_cmd": "python scripts/test-compact.py",
+      "steps": [
+        "Run make ci",
+        "Check the child sees only the base environment plus requested keys"
+      ],
+      "passes": true
+    },
+    {
+      "id": "F018",
+      "category": "functional",
+      "description": "S4 T3: server spec from a client config, policy on launch and on process creation",
+      "spec_ref": "SPEC.md#X9",
+      "verification_cmd": "python scripts/test-compact.py",
+      "steps": [
+        "Run make ci",
+        "Check a no-shell policy ends a probe that spawns cmd.exe with policy-violation"
+      ],
+      "passes": true
+    },
+    {
+      "id": "F019",
+      "category": "functional",
+      "description": "S4 T4: sandbox report JSON/text, non-Windows stub, CLI sandbox and exit codes",
+      "spec_ref": "SPEC.md#X12",
+      "verification_cmd": "python scripts/test-compact.py",
+      "steps": [
+        "Run make ci",
+        "Check sandbox --help lists every flag and the exit codes"
+      ],
+      "passes": true
+    },
+    {
+      "id": "F020",
+      "category": "functional",
+      "description": "S4 T5: README sandbox section, CHANGELOG and version 0.4.0",
+      "spec_ref": "SPEC.md#X14",
+      "verification_cmd": "python scripts/test-compact.py",
+      "steps": [
+        "Run make ci",
+        "Check README sandbox examples run as written in PowerShell"
+      ],
+      "passes": true
     }
   ]
 }

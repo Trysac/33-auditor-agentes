@@ -1,5 +1,5 @@
 schema: mirador.v1
 code: "33"
 name: Auditor de agentes y MCP
-phase: F4
-phase_goal: "S4 sandbox without Docker"
+phase: F5
+phase_goal: "S5 badge, registry and static panel"

@@ -2,7 +2,7 @@
 
 use agent_auditor::model::Level;
 use agent_auditor::policy::{self, Decision, PolicySet, Request, Response};
-use agent_auditor::{attack, output, rules, sarif, scan};
+use agent_auditor::{attack, output, rules, sandbox, sarif, scan};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -15,6 +15,8 @@ Usage:
   agent-auditor rules [--format text|json]
   agent-auditor policy check <POLICY>
   agent-auditor policy eval <POLICY> --request <FILE> [--format json|text]
+  agent-auditor sandbox [OPTIONS] -- <COMMAND> [ARGS]...
+  agent-auditor sandbox [OPTIONS] --config <FILE> --server <NAME>
   agent-auditor --help | --version
 
 Commands:
@@ -22,6 +24,7 @@ Commands:
   attack  Run the attack probes over a scan and print a 0-100 trust score
   rules   List the rule catalog
   policy  Check a Cedar-subset policy file or evaluate requests against it
+  sandbox Run one MCP server or command under a Windows Job Object sandbox
 
 Run 'agent-auditor <command> --help' for options.
 
@@ -87,6 +90,41 @@ Exit codes: 0 valid / every request allowed, 1 policy errors (check) or any deny
 2 usage error, 3 cannot read input or invalid policy/request (eval).
 ";
 
+const SANDBOX_USAGE: &str = "\
+Run one MCP server or command under a Docker-free sandbox (Windows Job Object).
+
+Usage:
+  agent-auditor sandbox [OPTIONS] -- <COMMAND> [ARGS]...
+  agent-auditor sandbox [OPTIONS] --config <FILE> --server <NAME>
+
+Options:
+  --memory <MB>           Job memory limit in MiB (default: 512)
+  --cpu-seconds <S>       Job user CPU time limit in seconds (default: 30)
+  --processes <N>         Active process limit, the command included (default: 16)
+  --timeout <S>           Wall-clock limit in seconds (default: 60)
+  --env <KEY=VALUE>       Set a variable in the child; repeatable, later wins
+  --inherit-env <KEY>     Copy a host variable into the child; repeatable
+  --cwd <DIR>             Working directory, kept after the run
+                          (default: a new temp dir, removed after)
+  --stdin <FILE>          Feed FILE to the command's stdin (default: empty)
+  --policy <FILE>         Decide launch (run_server) and every new process
+                          (spawn_process) with a Cedar-subset policy
+  --config <FILE>         MCP client config to take the server from (needs --server)
+  --server <NAME>         Server name in --config
+  --format <text|json>    Output format [default: text]
+  --output <FILE>         Write the report to FILE instead of stdout
+  -h, --help              Print this help
+
+The child gets a scrubbed environment (SystemRoot, SystemDrive, windir, ComSpec,
+PATHEXT, PATH, NUMBER_OF_PROCESSORS, PROCESSOR_ARCHITECTURE, OS; TEMP and TMP set
+to the working directory). No filesystem or network isolation: the command runs
+as the current user. Linux has no backend yet (ADR 0008).
+
+Exit codes: 0 exited with code 0, 1 non-zero exit, limit hit, timeout or policy
+denial, 2 usage error, 3 cannot start the command or read input (also: no backend
+on this platform).
+";
+
 const RULES_USAGE: &str = "\
 List the rule catalog.
 
@@ -131,6 +169,7 @@ fn run(args: &[String]) -> Result<u8, Fail> {
         "attack" => attack_cmd(&args[1..]),
         "rules" => rules_cmd(&args[1..]),
         "policy" => policy_cmd(&args[1..]),
+        "sandbox" => sandbox_cmd(&args[1..]),
         other => Err(Fail::Usage(format!("unknown command '{other}'"))),
     }
 }
@@ -264,6 +303,116 @@ fn attack_cmd(args: &[String]) -> Result<u8, Fail> {
         None => print!("{rendered}"),
     }
     Ok(u8::from(!r.passed()))
+}
+
+fn positive(args: &[String], i: &mut usize, flag: &str) -> Result<u64, Fail> {
+    let v = value(args, i, flag)?;
+    v.parse::<u64>()
+        .ok()
+        .filter(|n| *n >= 1)
+        .ok_or_else(|| Fail::Usage(format!("{flag} must be a whole number >= 1, got '{v}'")))
+}
+
+fn sandbox_cmd(args: &[String]) -> Result<u8, Fail> {
+    let mut limits = sandbox::Limits::default();
+    let mut format = "text";
+    let mut out_file: Option<&str> = None;
+    let mut policy_file: Option<&str> = None;
+    let mut config: Option<&str> = None;
+    let mut server: Option<&str> = None;
+    let mut stdin_file: Option<&str> = None;
+    let mut cwd: Option<PathBuf> = None;
+    let mut env = Vec::new();
+    let mut inherit = Vec::new();
+    let mut command: Option<&[String]> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                print!("{SANDBOX_USAGE}");
+                return Ok(0);
+            }
+            "--memory" => limits.memory_mb = positive(args, &mut i, "--memory")?,
+            "--cpu-seconds" => limits.cpu_seconds = positive(args, &mut i, "--cpu-seconds")?,
+            "--timeout" => limits.timeout_seconds = positive(args, &mut i, "--timeout")?,
+            "--processes" => {
+                let n = positive(args, &mut i, "--processes")?;
+                limits.processes = u32::try_from(n)
+                    .map_err(|_| Fail::Usage(format!("--processes too large: {n}")))?;
+            }
+            "--env" => {
+                let v = value(args, &mut i, "--env")?;
+                let (k, val) = v
+                    .split_once('=')
+                    .filter(|(k, _)| !k.is_empty())
+                    .ok_or_else(|| Fail::Usage(format!("--env needs KEY=VALUE, got '{v}'")))?;
+                env.push((k.to_string(), val.to_string()));
+            }
+            "--inherit-env" => inherit.push(value(args, &mut i, "--inherit-env")?.to_string()),
+            "--cwd" => cwd = Some(PathBuf::from(value(args, &mut i, "--cwd")?)),
+            "--stdin" => stdin_file = Some(value(args, &mut i, "--stdin")?),
+            "--policy" => policy_file = Some(value(args, &mut i, "--policy")?),
+            "--config" => config = Some(value(args, &mut i, "--config")?),
+            "--server" => server = Some(value(args, &mut i, "--server")?),
+            "--output" => out_file = Some(value(args, &mut i, "--output")?),
+            "--format" => {
+                format = value(args, &mut i, "--format")?;
+                if !matches!(format, "text" | "json") {
+                    return Err(Fail::Usage(format!("unknown format '{format}'")));
+                }
+            }
+            "--" => {
+                command = Some(&args[i + 1..]);
+                break;
+            }
+            other => {
+                return Err(Fail::Usage(format!(
+                    "unknown option '{other}' (put the command after --)"
+                )));
+            }
+        }
+        i += 1;
+    }
+    let mut spec = match (config, server, command) {
+        (Some(_), Some(_), Some(_)) => {
+            return Err(Fail::Usage(
+                "use either --config/--server or -- COMMAND, not both".into(),
+            ));
+        }
+        (Some(c), Some(s), None) => sandbox::spec_from_config(c, &read_file(c)?, s)
+            .map_err(|e| Fail::Input(e.to_string()))?,
+        (Some(_), None, _) => return Err(Fail::Usage("--config needs --server".into())),
+        (None, Some(_), _) => return Err(Fail::Usage("--server needs --config".into())),
+        (None, None, Some([program, rest @ ..])) => {
+            let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
+            sandbox::Spec::command(program.as_str(), &rest)
+        }
+        (None, None, _) => {
+            return Err(Fail::Usage(
+                "sandbox needs -- COMMAND or --config with --server".into(),
+            ));
+        }
+    };
+    spec.env.extend(env);
+    spec.inherit_env = inherit;
+    spec.cwd = cwd;
+    if let Some(f) = stdin_file {
+        spec.stdin = std::fs::read(f).map_err(|e| Fail::Input(format!("cannot read {f}: {e}")))?;
+    }
+    let policy = policy_file.map(load_policy).transpose()?;
+    let report =
+        sandbox::run(&spec, &limits, policy.as_ref()).map_err(|e| Fail::Input(e.to_string()))?;
+    let rendered = if format == "json" {
+        report.to_json()
+    } else {
+        report.to_text()
+    };
+    match out_file {
+        Some(f) => std::fs::write(f, rendered)
+            .map_err(|e| Fail::Input(format!("cannot write {f}: {e}")))?,
+        None => print!("{rendered}"),
+    }
+    Ok(u8::from(!report.passed()))
 }
 
 fn rules_cmd(args: &[String]) -> Result<u8, Fail> {

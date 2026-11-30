@@ -1,7 +1,7 @@
 //! agent-auditor: security auditor for AI agent configs and MCP servers.
 //!
 //! Stage S1: static scanner; stage S2: Cedar-subset policy engine; stage S3: attack probes
-//! and trust score. See `SPEC.md`.
+//! and trust score; stage S4: Docker-free sandbox (Windows Job Object). See `SPEC.md`.
 
 pub mod attack;
 pub mod detect;
@@ -10,5 +10,6 @@ pub mod model;
 pub mod output;
 pub mod policy;
 pub mod rules;
+pub mod sandbox;
 pub mod sarif;
 pub mod scan;

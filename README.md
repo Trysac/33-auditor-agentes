@@ -16,6 +16,8 @@ agent-auditor attack [OPTIONS] <PATH>...
 agent-auditor rules [--format text|json]
 agent-auditor policy check <POLICY>
 agent-auditor policy eval <POLICY> --request <FILE> [--format json|text]
+agent-auditor sandbox [OPTIONS] -- <COMMAND> [ARGS]...
+agent-auditor sandbox [OPTIONS] --config <FILE> --server <NAME>
 agent-auditor --help | --version
 ```
 
@@ -43,6 +45,8 @@ only the first 4 characters followed by `…`.
 | 1 | At least one finding at or above `--fail-on` |
 | 2 | Usage error (unknown command, flag or value) |
 | 3 | A path does not exist or cannot be read, or the `--policy` file is invalid |
+
+`attack`, `policy` and `sandbox` document their own exit codes in their `--help` and sections below.
 
 ### Examples
 
@@ -180,6 +184,106 @@ $ target/debug/agent-auditor attack --min-score 90 fixtures/attack/typosquat-ser
 
 AA013 compares names against a built-in list of 20 reference and widely installed MCP server
 packages (`src/known_packages.rs`); there is no registry lookup.
+
+## Sandbox (S4)
+
+`sandbox` runs one MCP server (from a client config) or any command under a Docker-free sandbox
+and reports how it ended (ADR 0008). The Windows backend is a Job Object: the command starts
+suspended, joins the job, then resumes, so every process it starts is inside the job and none can
+break away.
+
+| Flag | Type | Default | Example |
+|---|---|---|---|
+| `--memory` | MiB, >= 1 | 512 | `--memory 256` |
+| `--cpu-seconds` | seconds of user CPU for the whole job, >= 1 | 30 | `--cpu-seconds 10` |
+| `--processes` | active processes, the command included, >= 1 | 16 | `--processes 4` |
+| `--timeout` | wall-clock seconds, >= 1 | 60 | `--timeout 20` |
+| `--env` | `KEY=VALUE`, repeatable, later wins | none | `--env LOG_LEVEL=debug` |
+| `--inherit-env` | host variable name, repeatable | none | `--inherit-env USERPROFILE` |
+| `--cwd` | directory, kept | new temp dir, removed after | `--cwd target/sbx` |
+| `--stdin` | file fed to stdin | empty stdin | `--stdin request.jsonl` |
+| `--policy` | policy file | none | `--policy no-shell.cedar` |
+| `--config` | MCP client config (needs `--server`) | none | `--config .mcp.json` |
+| `--server` | server name in `--config` | none | `--server files` |
+| `--format` | `text` \| `json` | `text` | `--format json` |
+| `--output` | file path | stdout | `--output target/sandbox.json` |
+
+What the sandbox does:
+
+- Limits: job memory, job user CPU time, active process count, wall-clock timeout. The first limit
+  hit ends the run (`memory-limit`, `cpu-limit`, `process-limit`, `timeout`) and the whole process
+  tree is killed; `exit_code` is then `null`.
+- No process survives the run: the job is terminated at the end and closed with kill-on-close.
+- UI restrictions: no desktop switch, display settings, exit windows, global atoms, other
+  processes' USER handles, clipboard or system parameters.
+- Environment: cleared, then `SystemRoot`, `SystemDrive`, `windir`, `ComSpec`, `PATHEXT`, `PATH`,
+  `NUMBER_OF_PROCESSORS`, `PROCESSOR_ARCHITECTURE`, `OS` from the host, `TEMP` and `TMP` set to the
+  working directory, then `--inherit-env`, then the config server's `env`, then `--env`. Your
+  profile, tokens and API keys in the host environment are not passed unless you ask.
+- Output: stdout and stderr are captured, each cut at 64 KiB (`stdout_truncated`,
+  `stderr_truncated`).
+- Policy (`--policy`): before launch the request `Client::"<config or cli>"`,
+  `Action::"run_server"`, `Server::"<name>"` (attributes `command`, `args`, `url`, `env_keys`) is
+  decided, and a deny stops the launch (`policy-denied`). Each later process of the tree is decided
+  as `Server::"<name>"`, `Action::"spawn_process"`, `Process::"<image>"` (attributes `image`, the
+  lower-case file name, and `path`); a deny kills the tree (`policy-violation`).
+
+What it does not isolate (read before trusting it):
+
+- No filesystem isolation: the command runs as your user and can read and write what you can.
+  The temp working directory only changes where relative paths land.
+- No network isolation.
+- Process-policy detection follows creation: a denied process may run for a few milliseconds
+  before the tree is killed.
+- On a console host a `conhost.exe` may be created inside the job; it counts toward `--processes`
+  and is decided by `spawn_process` like any other process.
+- Batch files (`.cmd`, `.bat`, as `npx` is on Windows) need `cmd /c`: run
+  `agent-auditor sandbox -- cmd /c npx -y some-server`.
+- Linux and macOS have no backend yet: `sandbox` exits 3 naming ADR 0008 (decision D1 pending).
+
+`passed` is true only when the command exited with code 0 and no limit or policy event happened.
+JSON output (schema `agent-auditor.sandbox.v1`) has, in order: `schema`, `tool_version`,
+`backend`, `server`, `command`, `limits`, `outcome`, `exit_code`, `passed`, `usage`
+(`peak_memory_mb`, `cpu_ms`, `processes`, `elapsed_ms`), `violations`, `stdout`, `stderr`,
+`stdout_truncated`, `stderr_truncated`.
+
+### Sandbox exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | The command exited with code 0 |
+| 1 | Non-zero exit, a limit or the timeout was hit, or the policy denied launch or a process |
+| 2 | Usage error (unknown flag, bad value, `--config` without `--server`, both a config and a command) |
+| 3 | The command cannot start, the config, server, policy or stdin file is unusable, or no backend on this platform |
+
+### Sandbox examples
+
+In PowerShell, from the repository root after `python scripts/ci.py cargo build -j 2 --all-targets`
+(timings and memory vary):
+
+```console
+PS> target\debug\agent-auditor sandbox -- cmd /c echo hello
+sandbox: exited (exit code 0, pass) server 'cmd' backend windows-job-object
+limits: memory 512 MB, cpu 30 s, processes 16, timeout 60 s
+usage: peak memory 8 MB, cpu 0 ms, processes 1, elapsed 99 ms
+--- stdout (7 bytes)
+hello
+--- stderr (0 bytes)
+PS> target\debug\agent-auditor sandbox --timeout 2 -- target\debug\examples\sandbox_probe spin
+sandbox: timeout (no exit code, fail) server 'sandbox_probe' backend windows-job-object
+...
+PS> $LASTEXITCODE
+1
+PS> target\debug\agent-auditor sandbox --format json --memory 64 -- target\debug\examples\sandbox_probe alloc 300
+```
+
+The last run ends with `"outcome": "memory-limit"`. A policy that forbids shells in the tree:
+
+```cedar
+permit (principal, action, resource);
+forbid (principal, action == Action::"spawn_process", resource)
+  when { resource.image == "cmd.exe" };
+```
 
 ## What it checks
 
