@@ -4,6 +4,11 @@ All notable changes to this project are documented here (Keep a Changelog, SemVe
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-30
+
+First stable release. From here SemVer covers the CLI, the exit codes and the JSON and SARIF
+outputs by schema id (ADR 0010); the Rust library API is not covered.
+
 ### Added
 
 - `scan` reports what it did not cover: candidate files over 1 MiB, unreadable files or
@@ -32,7 +37,8 @@ All notable changes to this project are documented here (Keep a Changelog, SemVe
 - SARIF: a result whose rule is not in the catalog has no `ruleIndex` (was 0).
 - `sandbox --help`, README and the crate description state that the sandbox is not an isolation
   boundary; `scan --help` states that an invalid `--policy` exits 3.
-- Golden file `tests/golden/basic.sarif` and the corpus results unchanged.
+- Golden files `tests/golden/basic.sarif` and `tests/golden/registry.json`: tool version 1.0.0
+  only; results, rules and the corpus results unchanged.
 
 ## [0.5.0] - 2026-11-30
 

@@ -1,6 +1,6 @@
 {
   "schema": "agent-auditor.registry.v1",
-  "tool_version": "0.5.0",
+  "tool_version": "1.0.0",
   "entries": [
     {
       "id": "a-clean",

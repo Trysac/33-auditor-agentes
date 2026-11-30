@@ -1,5 +1,5 @@
 schema: mirador.v1
 code: "33"
 name: Auditor de agentes y MCP
-phase: "§9"
-phase_goal: "Project closure, version 1.0.0"
+phase: "closed"
+phase_goal: "Closed: version 1.0.0 tagged v1.0.0 on 2026-11-30"

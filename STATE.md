@@ -1,16 +1,17 @@
 # Auditor de agentes y MCP — state
 
-Last update: 2026-11-30 (S6 closed)
-Phase: §9 — S6 closed; release 1.0.0 next
+Last update: 2026-11-30 (1.0.0 released, closed)
+Phase: closed — 1.0.0 tagged `v1.0.0`
 
 ## Waiting on Miguel
 - D1 (odd/tasks/docker-phase.md): authorize Docker or WSL to run the Linux sandbox backend end to end. needs-miguel.
+- R1 (odd/tasks/b6-hardening.md): GitHub release, crates.io publish and panel deploy for v1.0.0 (docs/handoff/miguel-checklist.md). needs-miguel.
 
 ## Blocked
 none
 
 ## Next step
-- §9 release commit 1.0.0 on `chore/release-1.0.0`, merge --no-ff to main, tag v1.0.0 (no GitHub release, no crates.io publish, no panel deploy).
+- none for the agent; project closed. Items for Miguel above.
 
 ## Blocks
 | Block | Content | Status | Verify |

@@ -20,3 +20,5 @@ Runner: `make ci`
 | T3 | CLI and limit fixes | S3 | inline | done | fe2e742, c929675 |
 | T4 | ADR 0010 in docs, help, README, CHANGELOG | S4 | inline | done | fe2e742, c929675 |
 | T5 | Phase 3 review and close | all | inline | done | this commit |
+| T6 | Release 1.0.0: version, CHANGELOG, handoff checklist, merge and tag v1.0.0 | all | inline | done | this commit |
+| R1 | GitHub release, crates.io publish, panel deploy (docs/handoff/miguel-checklist.md) | all | user | needs-miguel | |

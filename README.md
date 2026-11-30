@@ -3,7 +3,7 @@
 Security auditor for AI agents and MCP servers: static scan of manifests and agent configs, policy
 engine, attack tests and a Docker-free sandbox, with SARIF output and a trust badge.
 
-> Status: stages S1-S6 implemented (static scanner, policy engine, attack probes and trust score, Windows sandbox, badge, registry and panel, hardening). See [SPEC.md](SPEC.md) and [Compatibility](#compatibility).
+> Status: 1.0.0. Stages S1-S6 implemented (static scanner, policy engine, attack probes and trust score, Windows sandbox, badge, registry and panel, hardening). See [SPEC.md](SPEC.md) and [Compatibility](#compatibility).
 
 ## Usage
 

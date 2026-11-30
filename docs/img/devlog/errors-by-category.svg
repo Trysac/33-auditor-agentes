@@ -1,13 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="520" height="126" viewBox="0 0 520 126" role="img" aria-label="Errors by category">
-<rect width="520" height="126" fill="#fff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="152" viewBox="0 0 520 152" role="img" aria-label="Errors by category">
+<rect width="520" height="152" fill="#fff"/>
 <text x="12" y="26" font-family="sans-serif" font-size="14" font-weight="600" fill="#222">Errors by category</text>
-<text x="162" y="53" font-family="sans-serif" font-size="12" text-anchor="end" fill="#333">environment</text>
+<text x="162" y="53" font-family="sans-serif" font-size="12" text-anchor="end" fill="#333">docs</text>
 <rect x="170" y="41" width="290" height="16" fill="#4c78a8"/>
 <text x="466" y="53" font-family="sans-serif" font-size="12" fill="#333">1</text>
-<text x="162" y="79" font-family="sans-serif" font-size="12" text-anchor="end" fill="#333">test-design</text>
+<text x="162" y="79" font-family="sans-serif" font-size="12" text-anchor="end" fill="#333">environment</text>
 <rect x="170" y="67" width="290" height="16" fill="#4c78a8"/>
 <text x="466" y="79" font-family="sans-serif" font-size="12" fill="#333">1</text>
-<text x="162" y="105" font-family="sans-serif" font-size="12" text-anchor="end" fill="#333">tooling</text>
+<text x="162" y="105" font-family="sans-serif" font-size="12" text-anchor="end" fill="#333">test-design</text>
 <rect x="170" y="93" width="290" height="16" fill="#4c78a8"/>
 <text x="466" y="105" font-family="sans-serif" font-size="12" fill="#333">1</text>
+<text x="162" y="131" font-family="sans-serif" font-size="12" text-anchor="end" fill="#333">tooling</text>
+<rect x="170" y="119" width="290" height="16" fill="#4c78a8"/>
+<text x="466" y="131" font-family="sans-serif" font-size="12" fill="#333">1</text>
 </svg>
