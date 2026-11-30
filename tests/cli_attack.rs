@@ -73,7 +73,10 @@ fn min_score_controls_exit_code() {
         run(&["attack", "--min-score", "80", &dir]).status.code(),
         Some(0)
     );
-    assert_eq!(run(&["attack", "--min-score", "0", &dir]).status.code(), Some(0));
+    assert_eq!(
+        run(&["attack", "--min-score", "0", &dir]).status.code(),
+        Some(0)
+    );
 }
 
 #[test]

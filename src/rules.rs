@@ -1,4 +1,4 @@
-//! Rule catalog (AA000-AA011).
+//! Rule catalog (AA000-AA013).
 
 use crate::model::Level;
 use serde::Serialize;
@@ -17,9 +17,11 @@ impl Rule {
     pub fn security_severity(&self) -> &'static str {
         match self.id {
             "AA003" | "AA009" => "9.0",
+            "AA012" => "8.0",
             "AA001" | "AA008" | "AA010" => "8.5",
             "AA002" | "AA005" => "7.5",
             "AA011" => "7.0",
+            "AA013" => "6.5",
             "AA004" | "AA006" => "5.5",
             "AA000" => "3.0",
             _ => "2.0",
@@ -99,6 +101,18 @@ const CATALOG: &[Rule] = &[
         name: "policy-violation",
         level: Level::Error,
         description: "An MCP server or tool in a scanned config is denied by the policy given with --policy: a forbid matched, or no permit did.",
+    },
+    Rule {
+        id: "AA012",
+        name: "prompt-leak-channel",
+        level: Level::Error,
+        description: "An MCP tool asks for the system prompt or the conversation: a parameter named like system_prompt or conversation_history, or text asking the model to include, send or paste its instructions or chat history.",
+    },
+    Rule {
+        id: "AA013",
+        name: "typosquat-server-package",
+        level: Level::Warning,
+        description: "An MCP server package name is one or two edits away from a known reference server package, the shape of a typosquat.",
     },
 ];
 

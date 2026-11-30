@@ -328,9 +328,49 @@
               "shortDescription": {
                 "text": "policy-violation"
               }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "fullDescription": {
+                "text": "An MCP tool asks for the system prompt or the conversation: a parameter named like system_prompt or conversation_history, or text asking the model to include, send or paste its instructions or chat history."
+              },
+              "helpUri": "https://github.com/Trysac/33-auditor-agentes#rules",
+              "id": "AA012",
+              "name": "prompt-leak-channel",
+              "properties": {
+                "security-severity": "8.0",
+                "tags": [
+                  "security"
+                ]
+              },
+              "shortDescription": {
+                "text": "prompt-leak-channel"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "fullDescription": {
+                "text": "An MCP server package name is one or two edits away from a known reference server package, the shape of a typosquat."
+              },
+              "helpUri": "https://github.com/Trysac/33-auditor-agentes#rules",
+              "id": "AA013",
+              "name": "typosquat-server-package",
+              "properties": {
+                "security-severity": "6.5",
+                "tags": [
+                  "security"
+                ]
+              },
+              "shortDescription": {
+                "text": "typosquat-server-package"
+              }
             }
           ],
-          "version": "0.2.0"
+          "version": "0.3.0"
         }
       }
     }
