@@ -1,6 +1,6 @@
 # Auditor de agentes y MCP — state
 
-Last update: 2026-11-30 (S1 scanner spec and scaffold started)
+Last update: 2026-11-30 (S1 GREEN pushed a3a0fb0; phase 3 review)
 Phase: F2 — S1 static scanner with SARIF output
 
 ## Waiting on Miguel
@@ -10,7 +10,8 @@ Phase: F2 — S1 static scanner with SARIF output
 none
 
 ## Next step
-- S1: RED tests for model, SARIF, walker, rules and CLI, then GREEN.
+- Resume point: S1 phase 3 review on `feat/s1-scanner` (a3a0fb0): diff-reviewer + test-runner, then
+  phase 4 close (STATE, feature_list passes, b1 tasks, merge --no-ff to main, delete branch).
 
 ## Blocks
 | Block | Content | Status | Verify |
