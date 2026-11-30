@@ -1,9 +1,9 @@
 # SPEC: agent-auditor (index + active stage)
-<!-- Active stage: S5 badge, registry and static panel. Closed stage specs live in docs/specs/. -->
+<!-- Active stage: S6 hardening before 1.0.0. Closed stage specs live in docs/specs/. -->
 
 ## Goal / Why
 - Audit an AI agent or MCP server setup before it runs: dangerous permissions, injected instructions, secrets, unpinned supply chain, insecure transport.
-- S5: make results easy to show and compare. A trust badge (SVG, or a shields.io endpoint JSON) a repo can put in its README; a registry that folds many attack and sandbox reports into one deterministic JSON index; a static TypeScript panel that renders that index in a browser with no server and no runtime dependencies (ADR 0009).
+- S6: close the gaps the three pre-1.0 reviews found (docs/reviews/2026-11-30-*.md) so 1.0.0 can be frozen. No silent fail-open in `scan`, a schema id on every JSON output, a written compatibility policy (ADR 0010), and the small CLI and limit fixes.
 
 ## Stages (each closed with keystone phases 1-4 before the next)
 | Stage | Spec | Status |
@@ -12,54 +12,50 @@
 | S2 policy engine (Cedar subset) | docs/specs/s2-policy.md | closed |
 | S3 attack tests + score | docs/specs/s3-attacks.md | closed |
 | S4 sandbox without Docker | docs/specs/s4-sandbox.md | closed |
-| S5 badge, registry, panel | this file, G1-G14 | active |
+| S5 badge, registry, panel | docs/specs/s5-badge-panel.md | closed |
+| S6 hardening before 1.0.0 | this file, H1-H14 | active |
 
-## Out of Scope (S5)
-- Hosting: the panel is built to `panel/dist/`; deploying it (demo domain) is a Miguel decision.
-- A public registry service, uploads or accounts: the registry is a local file built from local reports.
-- Fetching reports over the network: the panel reads `registry.json` next to it or a file the user picks.
+## Out of Scope (S6)
+- Splitting `main.rs` into `cli/`, SARIF fingerprints, JSON Schema files, `cargo-semver-checks`, Cedar conformance, Linux sandbox backend: follow-ups (STATE.md).
+- Narrowing the library API: ADR 0010 declares it outside SemVer instead.
+- Version 1.0.0 itself: bumped in the §9 release commit, not in S6.
 
-## Interface Contracts (S1-S4 contracts unchanged; S5 additions are minor-version, 0.5.0)
-- CLI `agent-auditor badge [OPTIONS] <PATH>...` (scans and runs the attack probes) or `agent-auditor badge [OPTIONS] --report <FILE>` (reads an `agent-auditor.attack.v1` JSON).
-  - `--format <svg|json>` default `svg`; `--label <TEXT>` default `agent audit`; `--policy <FILE>` (paths only); `--output <FILE>`.
-  - Exit 0 badge written; 2 usage error (paths and `--report` together, neither, empty label, unknown flag); 3 unreadable path, report or policy, or a report that is not valid `agent-auditor.attack.v1`.
-- CLI `agent-auditor registry build <DIR> [--output <FILE>]`.
-  - Exit 0 written; 2 usage error; 3 DIR unreadable, or a `*.json` in DIR that is not valid JSON, or a known-schema report missing a required field.
-- Library `agent_auditor::badge::{Badge, color(grade: char) -> &'static str, from_attack_json(&str) -> Result<Badge, BadgeError>}`; `Badge::{new(label, score, grade), message() -> String, to_svg() -> String, to_endpoint_json() -> String}`.
-- Library `agent_auditor::registry::{build(dir: &Path) -> Result<Registry, RegistryError>, Entry, Kind}`; `Registry::to_json() -> String`.
-- Registry JSON (`schema: "agent-auditor.registry.v1"`): `tool_version`, `entries: [{id, kind: attack|sandbox, passed, score, grade, outcome, server, findings, report_version}]` (fields that do not apply are `null`), `skipped: [file name]`.
-- Panel `panel/`: `src/registry.ts` exports `parseRegistry(data: unknown): Registry`, `filterEntries(entries, {kind, passed, query})`, `sortEntries(entries)`, `gradeColor(grade)`, `summary(entries)`; `src/main.ts` renders; `build.mjs` writes `dist/`.
+## Interface Contracts (changes; everything else unchanged)
+- Library `model::Report` gains `skipped: Vec<Skipped>`; `model::Skipped { file: String, reason: SkipReason }`; `SkipReason` serializes as `too_large` | `unreadable` | `too_deep`. `Report::new` keeps its signature (empty `skipped`); `Report::with_skipped(self, Vec<Skipped>) -> Report` sorts by file.
+- `scan::MAX_WALK_DEPTH = 64`: directories nested deeper than 64 levels below a root are not entered.
+- Scan JSON (`--format json`): `{"schema": "agent-auditor.scan.v1", "tool_version", "files_scanned", "findings", "skipped": [{file, reason}]}` (`skipped` always present).
+- Rules JSON (`rules --format json`): `{"schema": "agent-auditor.rules.v1", "tool_version", "rules": [...]}` (was a bare array: breaking, noted in CHANGELOG).
+- Policy eval JSON: each response object starts with `"schema": "agent-auditor.policy-eval.v1"` (additive).
+- Exit codes: `scan` and `attack` return 1 when any file was skipped and a gate is active (`scan` with `--fail-on` other than `none`; `attack` always).
 
 ## Requirements
-- G1 `Badge::message()` SHALL be `"<score> <grade>"` (e.g. `92 A`); `color(grade)` SHALL be A `#4c1`, B `#97ca00`, C `#dfb317`, D `#fe7d37`, F `#e05d44`, anything else `#9f9f9f`.
-- G2 `to_svg()` SHALL be a flat two-part badge (label on `#555`, message on the grade color), with `role="img"`, `aria-label="<label>: <message>"` and a `<title>`; widths from a fixed per-character estimate (no font metrics), so the same input gives the same bytes on every OS.
-- G3 The label and message SHALL be XML-escaped (`& < > " '`); a label longer than 40 characters is a usage error (exit 2).
-- G4 `to_endpoint_json()` SHALL be the shields.io endpoint schema `{"schemaVersion":1,"label":...,"message":...,"color":...}` with the color as hex without `#`.
-- G5 GIVEN `badge <PATH>...` THEN the score and grade SHALL equal `attack <PATH>...` for the same paths and policy.
-- G6 GIVEN `badge --report FILE` THEN `schema` SHALL be `agent-auditor.attack.v1` and `score` an integer 0-100; `grade` is recomputed from `score` with the S3 rule (a stored grade is not trusted); else exit 3.
-- G7 `registry build DIR` SHALL read the `*.json` files directly in DIR (not recursive), in byte order of file name. `agent-auditor.attack.v1` → kind `attack` (score, grade from score, passed, `findings` = length of `findings`); `agent-auditor.sandbox.v1` → kind `sandbox` (outcome, server, passed); any other or missing `schema` → file name in `skipped`. `id` = file stem; `report_version` = the report's `tool_version` or `null`.
-- G8 The registry JSON SHALL be deterministic: no timestamps or absolute paths, entries in file-name order, field order as the contract.
-- G9 `parseRegistry` SHALL accept only `schema: "agent-auditor.registry.v1"` with an `entries` array and SHALL throw an `Error` naming the first bad field otherwise; unknown extra fields are ignored.
-- G10 `sortEntries` SHALL order failing entries first, then by score ascending (`null` last), then by `id`; `filterEntries` matches `query` case-insensitively against `id` and `server`; `summary` counts total, passed, failed and the mean score of attack entries (rounded, `null` when none).
-- G11 The panel SHALL render report data only through `textContent` / attributes (never `innerHTML` with data), ship a CSP `default-src 'self'` meta tag, load `registry.json` from its own folder, and accept a local file via an `<input type="file">`.
-- G12 `node panel/build.mjs` SHALL write `panel/dist/` with `index.html`, `main.js`, `registry.js` (types stripped by `node:module` `stripTypeScriptTypes`, relative `.ts` imports rewritten to `.js`) and copy `panel/sample/registry.json`; every `.js` file in `dist/` passes `node --check`.
-- G13 `panel/sample/registry.json` SHALL equal `registry build fixtures/registry` byte for byte (`tests/golden/registry.json` is the same file).
-- G14 `--help`, README (badge, registry, panel sections) and CHANGELOG 0.5.0 SHALL match the binary; README examples run as written.
+- H1 GIVEN a candidate file over 1 MiB (root argument or found by the walk) THEN `scan` SHALL list it in `skipped` with reason `too_large` instead of dropping it.
+- H2 GIVEN a candidate file or subdirectory that cannot be read THEN it SHALL be listed in `skipped` with reason `unreadable`; an unreadable root argument stays exit 3.
+- H3 GIVEN a directory deeper than `MAX_WALK_DEPTH` THEN it SHALL be listed in `skipped` with reason `too_deep` and not entered.
+- H4 For every skipped item `scan`, `attack` and `badge` SHALL write `warning: skipped <file>: <reason>` to stderr; text output SHALL end the summary with `, <K> skipped` when K > 0; SARIF SHALL add `invocations[0]` with `executionSuccessful: true` and one `toolExecutionNotifications` entry (level `warning`) per skipped item, only when K > 0 (the golden stays byte-identical).
+- H5 `scan` SHALL exit 1 when K > 0 and `--fail-on` is not `none`; `attack` SHALL exit 1 when K > 0.
+- H6 Scan, rules and policy eval JSON SHALL carry the schema ids above, and `tool_version` where the contract says so.
+- H7 ADR 0010 SHALL state that SemVer covers CLI commands and flags, exit codes and the `agent-auditor.*.v1` output schemas, and that the Rust library API is unstable; `src/lib.rs` docs and README SHALL say the same.
+- H8 `policy check` SHALL print diagnostics to stderr (exit 1 unchanged; `N policies OK` stays on stdout).
+- H9 A flag value that starts with `--` SHALL be a usage error (exit 2), e.g. `scan --output --format json x`.
+- H10 `registry build` SHALL refuse a `*.json` file over 1 MiB with exit 3 and a message naming the file.
+- H11 `badge --label` SHALL reject control characters (exit 2).
+- H12 SARIF SHALL omit `ruleIndex` for a rule id not in the catalog instead of pointing at rule 0.
+- H13 `sandbox --help`, README and the Cargo description SHALL say the sandbox limits resources only and is not an isolation boundary; scan `--help` SHALL say an invalid `--policy` exits 3.
+- H14 README status line, `--help`, CHANGELOG `[Unreleased]` SHALL match the binary.
 
 ## Task plan (atomic)
-- [x] T1 (G1-G4) badge module: message, colors, SVG, endpoint JSON, escaping — verify: `make test`
-- [x] T2 (G5, G6) CLI `badge` from paths or an attack report, exit codes — verify: `make test`
-- [x] T3 (G7, G8, G13) registry module and CLI `registry build`, fixtures, golden — verify: `make test`
-- [x] T4 (G9-G12) panel: registry.ts, main.ts, index.html, build.mjs, node tests — verify: `make panel`
-- [x] T5 (G14) README, CHANGELOG, version 0.5.0, help sync — verify: `make ci`
+- [ ] T1 (H1-H5) skipped files in model, scan walk, outputs, exit codes — verify: `make test`
+- [ ] T2 (H6) schema ids for scan, rules, policy eval JSON — verify: `make test`
+- [ ] T3 (H8-H12) CLI and limit fixes — verify: `make test`
+- [ ] T4 (H7, H13, H14) ADR 0010, docs, help, CHANGELOG — verify: `make ci`
 
 ## Test plan
-- `tests/badge.rs`: message, colors per grade, escaping, golden `tests/golden/badge-92-a.svg`, endpoint JSON.
-- `tests/cli_badge.rs`: paths vs `attack` score (G5), `--report` (valid, wrong schema, score 101), usage errors, `--format json`.
-- `tests/registry.rs` + `tests/cli_registry.rs`: `fixtures/registry/` (two attack reports, one sandbox report, one unrelated JSON, one non-JSON file ignored), golden, bad JSON exit 3, missing dir exit 3.
-- `panel/test/registry.test.ts`: parse (valid golden, wrong schema, missing entries), sort, filter, summary, colors. `panel/test/build.test.ts`: build into a temp dir, files present, no `: string` style annotations left, `node --check` passes.
+- `tests/hardening.rs` (library): oversized root file and oversized walked file → `too_large`; 65 nested directories → `too_deep`; `with_skipped` sorts; SARIF notifications only when skipped; unknown rule has no `ruleIndex`; registry over 1 MiB errors with the file name.
+- `tests/cli_hardening.rs`: scan JSON schema and `skipped`; exit 1 with `--fail-on error`, 0 with `--fail-on none`; stderr warning; text summary suffix; attack exit 1; rules JSON object; policy eval `schema`; policy check diagnostics on stderr; `--output --format` exit 2; badge label `\u{1}` exit 2; sandbox help warning.
+- Unreadable files are not portable to create on Windows: H2 is covered by code review and the `unreadable` reason unit test of `Skipped` serialization.
+- Existing tests that pin the rules JSON array are updated to the new object (intended break).
 
 ## Invariants
-- `scan`, `attack`, `rules`, `policy` and `sandbox` output is unchanged.
-- Runtime deps stay `serde` + `serde_json` (ADR 0001); the panel has no npm dependencies (ADR 0009).
-- No network in tests. stdout = data, stderr = diagnostics.
+- `tests/golden/basic.sarif` and the corpus stay byte-identical (no skipped files there).
+- Runtime deps stay `serde` + `serde_json` (ADR 0001). No network in tests. stdout = data, stderr = diagnostics.

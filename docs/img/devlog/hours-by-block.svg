@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="178" viewBox="0 0 520 178" role="img" aria-label="Hours by block">
+<rect width="520" height="178" fill="#fff"/>
+<text x="12" y="26" font-family="sans-serif" font-size="14" font-weight="600" fill="#222">Hours by block</text>
+<text x="162" y="53" font-family="sans-serif" font-size="12" text-anchor="end" fill="#333">B1</text>
+<rect x="170" y="41" width="290" height="16" fill="#4c78a8"/>
+<text x="466" y="53" font-family="sans-serif" font-size="12" fill="#333">2.28</text>
+<text x="162" y="79" font-family="sans-serif" font-size="12" text-anchor="end" fill="#333">B2</text>
+<rect x="170" y="67" width="52" height="16" fill="#4c78a8"/>
+<text x="228" y="79" font-family="sans-serif" font-size="12" fill="#333">0.41</text>
+<text x="162" y="105" font-family="sans-serif" font-size="12" text-anchor="end" fill="#333">B3</text>
+<rect x="170" y="93" width="38" height="16" fill="#4c78a8"/>
+<text x="214" y="105" font-family="sans-serif" font-size="12" fill="#333">0.30</text>
+<text x="162" y="131" font-family="sans-serif" font-size="12" text-anchor="end" fill="#333">B4</text>
+<rect x="170" y="119" width="39" height="16" fill="#4c78a8"/>
+<text x="215" y="131" font-family="sans-serif" font-size="12" fill="#333">0.31</text>
+<text x="162" y="157" font-family="sans-serif" font-size="12" text-anchor="end" fill="#333">B5</text>
+<rect x="170" y="145" width="27" height="16" fill="#4c78a8"/>
+<text x="203" y="157" font-family="sans-serif" font-size="12" fill="#333">0.21</text>
+</svg>
