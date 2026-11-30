@@ -57,11 +57,11 @@
 - A12 `--help`, README (attack section, rules table, exit codes) and CHANGELOG 0.3.0 SHALL match the binary; README examples run as written.
 
 ## Task plan (atomic)
-- [ ] T1 (A1, A2) AA012 prompt-leak-channel + corpus cases — verify: `make test`
-- [ ] T2 (A3-A5) AA013 typosquat + known list + corpus cases — verify: `make test`
-- [ ] T3 (A6, A7, A9) attack module: probes, score, grade, report JSON/text — verify: `make test`
-- [ ] T4 (A8, A10) CLI `attack`, exit codes, attack fixtures — verify: `make test`
-- [ ] T5 (A11, A12) catalog, SARIF golden, README, CHANGELOG, version 0.3.0 — verify: `make ci`
+- [x] T1 (A1, A2) AA012 prompt-leak-channel + corpus cases — verify: `make test`
+- [x] T2 (A3-A5) AA013 typosquat + known list + corpus cases — verify: `make test`
+- [x] T3 (A6, A7, A9) attack module: probes, score, grade, report JSON/text — verify: `make test`
+- [x] T4 (A8, A10) CLI `attack`, exit codes, attack fixtures — verify: `make test`
+- [x] T5 (A11, A12) catalog, SARIF golden, README, CHANGELOG, version 0.3.0 — verify: `make ci`
 
 ## Invariants
 - No network, no clock, no environment-dependent output. stdout = data, stderr = diagnostics.

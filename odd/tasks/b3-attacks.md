@@ -15,10 +15,10 @@ Runner: `make ci`
 ## Tasks
 | ID | Task | Specs | Route | Status | Commit |
 |---|---|---|---|---|---|
-| T0 | SPEC S3, ADR 0007, S2 spec archived | all | inline | done | pending |
-| T1 | AA012 prompt-leak channel | S1 | inline | pending | |
-| T2 | AA013 typosquat and known list | S2 | inline | pending | |
-| T3 | Attack module, score, report | S3 | inline | pending | |
-| T4 | CLI attack and fixtures | S4 | inline | pending | |
-| T5 | Corpus, docs, CHANGELOG 0.3.0 | S5 | inline | pending | |
-| T6 | Phase 3 review and close | all | inline | pending | |
+| T0 | SPEC S3, ADR 0007, S2 spec archived | all | inline | done | d746609 |
+| T1 | AA012 prompt-leak channel | S1 | inline | done | 1659c4d |
+| T2 | AA013 typosquat and known list | S2 | inline | done | 1659c4d |
+| T3 | Attack module, score, report | S3 | inline | done | 1659c4d |
+| T4 | CLI attack and fixtures | S4 | inline | done | 1659c4d |
+| T5 | Corpus, docs, CHANGELOG 0.3.0 | S5 | inline | done | 1659c4d |
+| T6 | Phase 3 review and close | all | inline | done | diff-reviewer PASS, test-runner PASS |
