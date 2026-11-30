@@ -54,12 +54,13 @@ fn stored_grade_is_not_trusted() {
 #[test]
 fn byte_order_of_file_names() {
     let t = TempTree::new("reg-order");
-    t.write("b.json", ATTACK);
-    t.write("B.json", ATTACK);
+    // Names differ in more than case: NTFS and APFS fold case, so b.json and B.json collide.
     t.write("a.json", ATTACK);
+    t.write("_x.json", ATTACK);
+    t.write("Z.json", ATTACK);
     let r = registry::build(&t.root).unwrap();
     let ids: Vec<&str> = r.entries.iter().map(|e| e.id.as_str()).collect();
-    assert_eq!(ids, ["B", "a", "b"]);
+    assert_eq!(ids, ["Z", "_x", "a"]);
 }
 
 #[test]

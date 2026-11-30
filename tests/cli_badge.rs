@@ -62,7 +62,10 @@ fn default_is_svg() {
     let o = run(&["badge", &input("clean-setup")]);
     assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
     let s = stdout(&o);
-    assert!(s.starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\""), "{s}");
+    assert!(
+        s.starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\""),
+        "{s}"
+    );
     assert!(s.contains("agent audit: 100 A"), "{s}");
 }
 
@@ -114,7 +117,10 @@ fn bad_reports_exit_3() {
         let o = run(&["badge", "--report", &f]);
         assert_eq!(o.status.code(), Some(3), "{score} {schema}: {}", stderr(&o));
     }
-    let f = t.write("broken.json", "{ nope").to_string_lossy().into_owned();
+    let f = t
+        .write("broken.json", "{ nope")
+        .to_string_lossy()
+        .into_owned();
     assert_eq!(run(&["badge", "--report", &f]).status.code(), Some(3));
     let missing = t.root.join("missing.json").to_string_lossy().into_owned();
     assert_eq!(run(&["badge", "--report", &missing]).status.code(), Some(3));

@@ -41,9 +41,15 @@ fn svg_width_grows_with_label_length() {
     let short = Badge::new("ab", 92, 'A').to_svg();
     let long = Badge::new("abcdefgh", 92, 'A').to_svg();
     // 7 px per character plus 10 px padding per part: (2*7+10) + (4*7+10) = 62.
-    assert!(short.contains(r#"width="62" height="20" role="img""#), "{short}");
+    assert!(
+        short.contains(r#"width="62" height="20" role="img""#),
+        "{short}"
+    );
     // (8*7+10) + 38 = 104.
-    assert!(long.contains(r#"width="104" height="20" role="img""#), "{long}");
+    assert!(
+        long.contains(r#"width="104" height="20" role="img""#),
+        "{long}"
+    );
 }
 
 #[test]
