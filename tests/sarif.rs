@@ -19,10 +19,34 @@ fn sample() -> Report {
     Report::new(
         3,
         vec![
-            finding("AA004", Level::Warning, "b/.mcp.json", 4, "server 'fs' runs npx package without a pinned version"),
-            finding("AA010", Level::Error, "AGENTS.md", 12, "instruction file contains an injection marker"),
-            finding("AA001", Level::Error, "b/.mcp.json", 4, "tool 'add' description contains an injection marker"),
-            finding("AA007", Level::Note, "a/tools.json", 1, "tool 'add' accepts any input"),
+            finding(
+                "AA004",
+                Level::Warning,
+                "b/.mcp.json",
+                4,
+                "server 'fs' runs npx package without a pinned version",
+            ),
+            finding(
+                "AA010",
+                Level::Error,
+                "AGENTS.md",
+                12,
+                "instruction file contains an injection marker",
+            ),
+            finding(
+                "AA001",
+                Level::Error,
+                "b/.mcp.json",
+                4,
+                "tool 'add' description contains an injection marker",
+            ),
+            finding(
+                "AA007",
+                Level::Note,
+                "a/tools.json",
+                1,
+                "tool 'add' accepts any input",
+            ),
         ],
     )
 }
@@ -85,7 +109,10 @@ fn sarif_has_required_shape() {
         assert!(pl["region"]["startLine"].as_u64().unwrap() >= 1);
     }
     assert_eq!(results[0]["ruleId"], "AA010");
-    assert_eq!(results[0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"], "AGENTS.md");
+    assert_eq!(
+        results[0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+        "AGENTS.md"
+    );
 }
 
 #[test]
@@ -115,7 +142,10 @@ fn catalog_is_ordered_and_complete() {
     let ids: Vec<&str> = rules::catalog().iter().map(|r| r.id).collect();
     assert_eq!(
         ids,
-        vec!["AA000", "AA001", "AA002", "AA003", "AA004", "AA005", "AA006", "AA007", "AA008", "AA009", "AA010"]
+        vec![
+            "AA000", "AA001", "AA002", "AA003", "AA004", "AA005", "AA006", "AA007", "AA008",
+            "AA009", "AA010"
+        ]
     );
     assert_eq!(rules::index_of("AA003"), Some(3));
     assert_eq!(rules::index_of("ZZ999"), None);
