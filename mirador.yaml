@@ -1,5 +1,5 @@
 schema: mirador.v1
 code: "33"
 name: Auditor de agentes y MCP
-phase: F2
-phase_goal: "S2 policy engine (Cedar subset)"
+phase: F3
+phase_goal: "S3 attack tests and score"

@@ -49,11 +49,11 @@
 - P12 Nesting deeper than 64 or a policy file over 1 MiB SHALL be a parse error, never a stack overflow.
 
 ## Task plan (atomic)
-- [ ] T1 (P1, P2, P12) lexer + parser + errors — verify: `make test`
-- [ ] T2 (P3-P9) evaluator, entity store, request JSON — verify: `make test`
-- [ ] T3 (P11) conformance corpus — verify: `make test`
-- [ ] T4 (contracts) CLI `policy check|eval`, `--help` = README, exit codes — verify: `make test`
-- [ ] T5 (P10) `scan --policy`, AA011 in catalog and SARIF golden (CHANGELOG) — verify: `make ci`
+- [x] T1 (P1, P2, P12) lexer + parser + errors — verify: `make test`
+- [x] T2 (P3-P9) evaluator, entity store, request JSON — verify: `make test`
+- [x] T3 (P11) conformance corpus — verify: `make test`
+- [x] T4 (contracts) CLI `policy check|eval`, `--help` = README, exit codes — verify: `make test`
+- [x] T5 (P10) `scan --policy`, AA011 in catalog and SARIF golden (CHANGELOG) — verify: `make ci`
 
 ## Invariants
 - No network, no clock, no environment-dependent output. stdout = data, stderr = diagnostics.
