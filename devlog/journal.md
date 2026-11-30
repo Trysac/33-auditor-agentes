@@ -31,3 +31,12 @@
   and `make ci` ran inline instead.
 - Weekly usage: 35 % at open, 39 % at close (desktop app meter).
 - 1.0.0 tagged `v1.0.0`; GitHub release, crates.io and panel deploy wait for Miguel.
+
+## 2026-11-30 — CI log after close
+- Problem: the pre-push hook ran `make ci`, which appended to `devlog/ci.jsonl`, so every push
+  left the tree dirty and needed an extra devlog commit.
+- Fix (29fcf41): runs go to the ignored `.claude/tmp/ci-pending.jsonl`; `.githooks/pre-commit`
+  runs `python scripts/ci.py consolidate`, which appends them to `devlog/ci.jsonl` and stages it.
+  Test `tests/test_ci_log.py`, now a `make ci` step. Lesson: a hook must not write tracked files.
+- needs-miguel review: D1 (Docker) and R1 (crates.io account/token, hosting, GitHub release
+  reserved in the brief) stay with Miguel.
