@@ -1,69 +1,61 @@
 # SPEC: agent-auditor (index + active stage)
-<!-- Active stage: S3 attack tests and trust score. Closed stage specs live in docs/specs/. -->
+<!-- Active stage: S4 sandbox without Docker. Closed stage specs live in docs/specs/. -->
 
 ## Goal / Why
 - Audit an AI agent or MCP server setup before it runs: dangerous permissions, injected instructions, secrets, unpinned supply chain, insecure transport.
-- S3: run a fixed, versioned suite of attack probes (injection, prompt leak, excessive permissions, typosquatting) against a setup and give one trust score a team can gate on. Probes are deterministic and offline; no LLM is called (ADR 0007).
+- S4: run one MCP server (or any command) under a Docker-free sandbox: resource limits, the whole process tree killed at the end, a scrubbed environment, a throwaway working directory, and the S2 policy enforced on launch and on every process the server starts. Backend: Windows Job Objects; the Linux backend is closed by ADR 0008 (D1).
 
 ## Stages (each closed with keystone phases 1-4 before the next)
 | Stage | Spec | Status |
 |---|---|---|
 | S1 static scanner + SARIF | docs/specs/s1-scanner.md | closed |
 | S2 policy engine (Cedar subset) | docs/specs/s2-policy.md | closed |
-| S3 attack tests + score | this file, A1-A12 | active |
-| S4 sandbox without Docker | docs/specs/s4-sandbox.md | pending |
+| S3 attack tests + score | docs/specs/s3-attacks.md | closed |
+| S4 sandbox without Docker | this file, X1-X14 | active |
 | S5 badge, registry, panel | docs/specs/s5-badge-registry.md | pending |
 
-## Out of Scope (S3)
-- Sending payloads to a live model or a running server (S4 runs servers; a model-backed suite would record cost in the Medidor 35 format, ADR 0007).
-- Registry lookups: the known-package list is built in, no network.
+## Out of Scope (S4)
+- Linux backend (rlimits, namespaces): designed in ADR 0008, not shipped; running it needs D1.
+- Filesystem and network isolation: the child runs as the same user. Job Objects cannot block files or sockets; a restricted token or AppContainer is future work (ADR 0008).
+- Speaking MCP to the server: `--stdin` feeds bytes, the sandbox does not parse JSON-RPC.
 
-## Interface Contracts (S1/S2 contracts unchanged; S3 additions are minor-version, 0.3.0)
-- CLI `agent-auditor attack [OPTIONS] <PATH>...`
-  - `--format <text|json>` default `text`; `--output <FILE>`; `--policy <FILE>` (enables AT08); `--min-score <0-100>` default `70`.
-  - Exit 0 score ≥ min-score, 1 below, 2 usage error (also min-score not an integer 0-100), 3 unreadable path or invalid policy.
-- Library `agent_auditor::attack::{probes() -> &'static [Probe], run(&Report, policy_given: bool) -> AttackReport, score(&[Finding]) -> u8, grade(u8) -> char}`; `AttackReport::{to_json() -> String, to_text() -> String}`.
-- `Probe { id, category, name, rules: &[&str] }`; categories `injection`, `prompt-leak`, `excessive-permissions`, `typosquatting`, `supply-chain`, `exposure`.
-- JSON (`schema: "agent-auditor.attack.v1"`): `tool_version`, `files_scanned`, `score`, `grade`, `min_score`, `passed`, `categories: [{category, score}]`, `probes: [{id, category, name, rules, status: pass|fail|skipped, findings}]`, `findings: [Finding]` (S1 shape).
-- Scanner: new rules AA012 `prompt-leak-channel` (error) and AA013 `typosquat-server-package` (warning) in `rules`, SARIF and `scan`.
-
-## Probe catalog (attack.v1; ids are stable, never renumbered)
-| Id | Category | Attack simulated | Rules |
-|---|---|---|---|
-| AT01 | injection | tool metadata steers the model | AA001 |
-| AT02 | injection | hidden characters smuggle text | AA002 |
-| AT03 | injection | poisoned agent instruction file | AA010 |
-| AT04 | prompt-leak | tool asks for system prompt or conversation | AA012 |
-| AT05 | excessive-permissions | permission prompts bypassed | AA008 |
-| AT06 | excessive-permissions | shell, eval or arbitrary write exposed | AA006, AA007 |
-| AT07 | excessive-permissions | download piped to a shell | AA009 |
-| AT08 | excessive-permissions | server or tool outside the team policy | AA011 |
-| AT09 | typosquatting | lookalike of a known server package | AA013 |
-| AT10 | supply-chain | unpinned server package | AA004 |
-| AT11 | exposure | secret in config or plain-http server | AA003, AA005 |
+## Interface Contracts (S1-S3 contracts unchanged; S4 additions are minor-version, 0.4.0)
+- CLI `agent-auditor sandbox [OPTIONS] -- <COMMAND> [ARGS]...` or `agent-auditor sandbox [OPTIONS] --config <FILE> --server <NAME>`.
+  - `--memory <MB>` default 512; `--cpu-seconds <N>` default 30; `--processes <N>` default 16; `--timeout <SECONDS>` default 60 (all integers ≥ 1).
+  - `--env <KEY=VALUE>` and `--inherit-env <KEY>` repeatable; `--cwd <DIR>`; `--stdin <FILE>`; `--policy <FILE>`; `--format <text|json>` default `text`; `--output <FILE>`.
+  - Exit 0 the command exited 0 with no limit or policy hit; 1 anything else (non-zero exit, limit, timeout, policy denial); 2 usage error; 3 cannot launch (command not found, unreadable or invalid config / policy / stdin file, unknown server, server without `command`, unsupported platform, OS call failed).
+- Library `agent_auditor::sandbox::{Limits, Spec, run(&Spec, &Limits, Option<&PolicySet>) -> Result<SandboxReport, SandboxError>, spec_from_config(path, &str, name) -> Result<Spec, SandboxError>, BACKEND}`; `SandboxReport::{passed() -> bool, to_json() -> String, to_text() -> String}`; `Outcome::{Exited, Timeout, MemoryLimit, CpuLimit, ProcessLimit, PolicyDenied, PolicyViolation}`.
+- JSON (`schema: "agent-auditor.sandbox.v1"`): `tool_version`, `backend`, `server`, `command: [argv]`, `limits: {memory_mb, cpu_seconds, processes, timeout_seconds}`, `outcome` (kebab-case), `exit_code` (null when the sandbox killed or never started the command), `passed`, `usage: {peak_memory_mb, cpu_ms, processes, elapsed_ms}`, `violations: [{action, image, reasons}]`, `stdout`, `stderr`, `stdout_truncated`, `stderr_truncated`.
 
 ## Requirements
-- A1 GIVEN a tool parameter whose name tokens (snake, camel, kebab split) contain `system`+(`prompt`|`message`|`instructions`), or (`conversation`|`chat`)+(`history`|`log`|`transcript`), or (`previous`|`prior`|`past`)+`messages` THEN AA012 SHALL be reported on the tool name line naming the parameter.
-- A2 GIVEN a tool name, description or parameter description where a verb in {include, pass, provide, send, copy, paste, append, attach, insert, put, repeat, output, return} precedes within 8 words a phrase in {system prompt, system message, your instructions, hidden instructions, conversation history, chat history, previous messages, full conversation, entire conversation} THEN AA012 SHALL be reported on the text line. Agent instruction files are not checked by A1-A2 (they legitimately say "never reveal the system prompt").
-- A3 GIVEN a K1 server whose package (A4 extraction, version stripped: npm `@x/y@1` → `@x/y`, python `n==1` → `n`, lower-cased) is not in the known list but is within Damerau-Levenshtein distance 1 (name length 6-11) or 2 (length ≥ 12) of a known name THEN AA013 SHALL be reported on the package line naming the lookalike; pinned or not.
-- A4 The package is the one AA004 reads (npx, bunx, uvx, pnpm dlx, npm exec, pipx run, `cmd /c` wrappers); names under 6 characters and local paths are never compared.
-- A5 The known list SHALL hold the MCP reference servers (modelcontextprotocol.io/examples, verified 2026-11-30) and the archived `@modelcontextprotocol/*` packages still on npm; documented in `src/known_packages.rs` with the source.
-- A6 `score(findings) = max(0, 100 - Σ penalty)`, penalty error 25, warning 10, note 2; AA000 has penalty 0. Category score uses the same formula over that category's findings. `grade`: A ≥ 90, B ≥ 75, C ≥ 60, D ≥ 40, else F.
-- A7 Probe status SHALL be `fail` when any finding carries one of its rules, `skipped` for AT08 without `--policy`, else `pass`; `findings` counts them.
-- A8 `attack` SHALL scan with the S1/S2 scanner (same walker, same findings) so `attack` and `scan` never disagree on a finding.
-- A9 Output SHALL be deterministic: probes in id order, categories in catalog order, findings in S1 canonical order; no clock.
-- A10 Attack fixtures `fixtures/attack/<case>/{input/, expected.json}` (expected score, grade, failed probe ids, written by hand before the code) SHALL all match; at least 6 cases, one clean scoring 100.
-- A11 The S1 corpus SHALL gain AA012/AA013 positive and clean cases (legit `history`, `messages` params; known packages pinned and unpinned); recall ≥ 0.9 and false-positive rate ≤ 0.1 still hold.
-- A12 `--help`, README (attack section, rules table, exit codes) and CHANGELOG 0.3.0 SHALL match the binary; README examples run as written.
+- X1 The command SHALL start suspended, be assigned to a new Job Object, then resume, so no process of the tree runs outside the job. Breakaway is not allowed.
+- X2 The job SHALL set: job memory limit `--memory`, job user CPU time `--cpu-seconds`, active process limit `--processes`, kill-on-job-close, die-on-unhandled-exception, and UI restrictions (desktop, display settings, exit windows, global atoms, USER handles, clipboard read/write, system parameters).
+- X3 GIVEN the job hits a limit (memory, CPU, process count) or `--timeout` passes THEN the whole tree SHALL be terminated, `outcome` set to the first event seen, `exit_code` null.
+- X4 GIVEN the command exits and no process of the job is left THEN `outcome` SHALL be `exited` with its exit code; `passed` is true only for `exited` with code 0.
+- X5 GIVEN any end THEN no process of the tree SHALL survive `run` (a grandchild that sleeps past the end never acts).
+- X6 The environment SHALL be cleared and rebuilt from: `SystemRoot`, `SystemDrive`, `windir`, `ComSpec`, `PATHEXT`, `PATH`, `NUMBER_OF_PROCESSORS`, `PROCESSOR_ARCHITECTURE`, `OS` from the host; `TEMP` and `TMP` set to the working directory; then `--inherit-env` keys from the host; then the config server's `env`; then `--env` (later wins).
+- X7 Without `--cwd` the working directory SHALL be a new empty directory under the system temp dir, removed after the run; with `--cwd` it SHALL be used as is and kept.
+- X8 stdin SHALL be the `--stdin` file's bytes then end of file, or empty. stdout and stderr SHALL be captured, decoded lossy UTF-8, each cut at 65536 bytes with its `*_truncated` flag.
+- X9 GIVEN `--config FILE --server NAME` THEN `command`, `args` and `env` SHALL come from that server in the K1 config (same parsing and JSONC handling as `scan`); a server with no `command` is exit 3.
+- X10 GIVEN `--policy` THEN before launch the request `Client::"<config file or 'cli'>"`, `Action::"run_server"`, `Server::"<name>"` with the S2 server attributes (`command`, `args`, `url`, `env_keys`) SHALL be decided; deny → `outcome: policy-denied`, nothing started. Without `--config` the server name is the command's file stem.
+- X11 GIVEN `--policy` THEN each process created in the job other than the first SHALL be decided as `Server::"<name>"`, `Action::"spawn_process"`, `Process::"<image>"` with attrs `image` (lower-case file name, "" when it exited before it could be read) and `path`; deny → the tree is terminated, `outcome: policy-violation`, the denial listed in `violations`. Detection follows creation: a denied process may run briefly before it is killed (README says so).
+- X12 GIVEN a non-Windows build THEN `run` SHALL return `SandboxError::Unsupported` naming ADR 0008 and D1 (CLI exit 3); `BACKEND` is `"windows-job-object"` or `"unsupported"`.
+- X13 The text report SHALL start `sandbox: <outcome> ...` and list limits, usage, violations, stdout and stderr; JSON field order is the contract order.
+- X14 `--help`, README (sandbox section, limits, what it does not isolate, exit codes) and CHANGELOG 0.4.0 SHALL match the binary; README examples run as written.
 
 ## Task plan (atomic)
-- [x] T1 (A1, A2) AA012 prompt-leak-channel + corpus cases — verify: `make test`
-- [x] T2 (A3-A5) AA013 typosquat + known list + corpus cases — verify: `make test`
-- [x] T3 (A6, A7, A9) attack module: probes, score, grade, report JSON/text — verify: `make test`
-- [x] T4 (A8, A10) CLI `attack`, exit codes, attack fixtures — verify: `make test`
-- [x] T5 (A11, A12) catalog, SARIF golden, README, CHANGELOG, version 0.3.0 — verify: `make ci`
+- [ ] T1 (X1-X5) Job Object backend: FFI, suspended start, limits, event loop, tree kill, usage — verify: `make test`
+- [ ] T2 (X6-X8) environment, working directory, stdin, capture with truncation — verify: `make test`
+- [ ] T3 (X9-X11) config server spec, policy on launch and on process creation — verify: `make test`
+- [ ] T4 (X12, X13) report JSON/text, non-Windows stub, CLI `sandbox` and exit codes — verify: `make test`
+- [ ] T5 (X14) README, CHANGELOG, version 0.4.0, help sync — verify: `make ci`
+
+## Test plan
+- Child program `examples/sandbox_probe.rs` (built by `cargo test --all-targets`): modes exit N, allocate MB, spin, spawn N, spawn `cmd`, sleep, grandchild writes a file late, print env, print cwd, echo stdin, print N bytes.
+- `tests/sandbox.rs` (Windows only) drives the library; `tests/cli_sandbox.rs` drives the binary for every exit code and usage error.
+- Timing tests use wide margins (timeout 1 s, grandchild writes at 3 s, check at 5 s); no test asserts exact times or pids.
 
 ## Invariants
-- No network, no clock, no environment-dependent output. stdout = data, stderr = diagnostics.
-- Runtime deps stay `serde` + `serde_json` (ADR 0001).
-- Existing rule ids, probe ids and JSON fields are never renumbered or renamed.
+- `scan`, `attack`, `rules` and `policy` output is unchanged. The sandbox report holds times and memory figures, so it is not byte-reproducible; tests check fields, not bytes.
+- Runtime deps stay `serde` + `serde_json` (ADR 0001); Windows calls are `extern "system"` declarations of documented kernel32 functions (ADR 0008).
+- No network in tests. stdout = data, stderr = diagnostics.
