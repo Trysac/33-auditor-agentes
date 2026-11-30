@@ -44,12 +44,19 @@ pub struct Report {
 impl Report {
     /// Builds a report with findings in canonical order.
     pub fn new(files_scanned: usize, findings: Vec<Finding>) -> Self {
-        let _ = (files_scanned, findings);
-        todo!("T1")
+        let mut findings = findings;
+        findings.sort_by(|a, b| {
+            (&a.file, a.line, &a.rule_id, &a.message)
+                .cmp(&(&b.file, b.line, &b.rule_id, &b.message))
+        });
+        Report {
+            files_scanned,
+            findings,
+        }
     }
 
     /// Highest level present, if any.
     pub fn max_level(&self) -> Option<Level> {
-        todo!("T1")
+        self.findings.iter().map(|f| f.level).max()
     }
 }

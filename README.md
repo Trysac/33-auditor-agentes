@@ -3,7 +3,60 @@
 Security auditor for AI agents and MCP servers: static scan of manifests and agent configs, policy
 engine, attack tests and a Docker-free sandbox, with SARIF output and a trust badge.
 
-> Status: under construction (stage S1, static scanner). See [SPEC.md](SPEC.md).
+> Status: stage S1 (static scanner) implemented; S2-S5 under construction. See [SPEC.md](SPEC.md).
+
+## Usage
+
+Build with `python scripts/ci.py cargo build -j 2` (binary in `target/debug/agent-auditor`). Not
+published to crates.io yet.
+
+```text
+agent-auditor scan [OPTIONS] <PATH>...
+agent-auditor rules [--format text|json]
+agent-auditor --help | --version
+```
+
+`scan` walks each path (directories recursively, never following symlinks, skipping `.git`,
+`node_modules`, `target`, `.venv` and similar, and files over 1 MiB). It checks MCP client configs
+(`mcpServers` / `servers`), MCP tool manifests (`tools`), Claude Code settings (`permissions`,
+`hooks`, JSONC accepted) and agent instruction files (AGENTS.md, CLAUDE.md, GEMINI.md,
+.cursorrules, `*.mdc`, copilot-instructions.md). Other files are ignored.
+
+| Flag | Type | Default | Example |
+|---|---|---|---|
+| `--format` | `sarif` \| `json` \| `text` | `sarif` | `--format text` |
+| `--output` | file path | stdout | `--output report.sarif` |
+| `--fail-on` | `error` \| `warning` \| `note` \| `none` | `error` | `--fail-on warning` |
+
+Report data goes to stdout (or `--output`); diagnostics go to stderr. Secrets are never printed:
+only the first 4 characters followed by `…`.
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | No finding at or above `--fail-on` |
+| 1 | At least one finding at or above `--fail-on` |
+| 2 | Usage error (unknown command, flag or value) |
+| 3 | A path does not exist or cannot be read |
+
+### Examples
+
+Run from the repository root after building:
+
+```console
+$ target/debug/agent-auditor scan --format text fixtures/corpus/poisoned-tools
+input/tools.json:5: error AA001: tool 'add' description carries instructions for the model: <IMPORTANT>-style tag addressed to the model
+1 finding in 1 file scanned
+$ echo $?
+1
+$ target/debug/agent-auditor scan --format text fixtures/corpus/clean-settings
+0 findings in 1 file scanned
+$ target/debug/agent-auditor scan --output target/report.sarif fixtures/corpus
+$ target/debug/agent-auditor rules --format json
+```
+
+The SARIF output (2.1.0) can be uploaded to GitHub code scanning.
 
 ## What it checks (S1)
 
