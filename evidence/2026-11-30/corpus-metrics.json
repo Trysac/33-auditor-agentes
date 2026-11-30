@@ -1,9 +1,9 @@
 {
-  "cases": 16,
+  "cases": 20,
   "clean_file_false_positive_rate": 0.0,
-  "clean_files": 5,
+  "clean_files": 7,
   "clean_files_flagged": 0,
-  "expected": 18,
+  "expected": 24,
   "false_negatives": 0,
   "false_positive_rate": 0.0,
   "false_positives": 0,
@@ -23,6 +23,18 @@
     },
     {
       "case": "clean-claude-desktop",
+      "expected": 0,
+      "reported": 0,
+      "true_positives": 0
+    },
+    {
+      "case": "clean-history-tools",
+      "expected": 0,
+      "reported": 0,
+      "true_positives": 0
+    },
+    {
+      "case": "clean-known-servers",
       "expected": 0,
       "reported": 0,
       "true_positives": 0
@@ -70,6 +82,12 @@
       "true_positives": 1
     },
     {
+      "case": "prompt-leak-tools",
+      "expected": 3,
+      "reported": 3,
+      "true_positives": 3
+    },
+    {
       "case": "remote-http",
       "expected": 1,
       "reported": 1,
@@ -100,6 +118,12 @@
       "true_positives": 1
     },
     {
+      "case": "typosquat-servers",
+      "expected": 3,
+      "reported": 3,
+      "true_positives": 3
+    },
+    {
       "case": "unpinned-servers",
       "expected": 3,
       "reported": 3,
@@ -107,10 +131,10 @@
     }
   ],
   "recall": 1.0,
-  "reported": 18,
+  "reported": 24,
   "targets": {
     "false_positive_rate_max": 0.1,
     "recall_min": 0.9
   },
-  "true_positives": 18
+  "true_positives": 24
 }

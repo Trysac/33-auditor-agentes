@@ -2,7 +2,7 @@
 
 use agent_auditor::model::Level;
 use agent_auditor::policy::{self, Decision, PolicySet, Request, Response};
-use agent_auditor::{output, rules, sarif, scan};
+use agent_auditor::{attack, output, rules, sarif, scan};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -11,6 +11,7 @@ agent-auditor: security auditor for AI agent configs and MCP servers
 
 Usage:
   agent-auditor scan [OPTIONS] <PATH>...
+  agent-auditor attack [OPTIONS] <PATH>...
   agent-auditor rules [--format text|json]
   agent-auditor policy check <POLICY>
   agent-auditor policy eval <POLICY> --request <FILE> [--format json|text]
@@ -18,10 +19,11 @@ Usage:
 
 Commands:
   scan    Scan files or directories for risky agent and MCP configuration
+  attack  Run the attack probes over a scan and print a 0-100 trust score
   rules   List the rule catalog
   policy  Check a Cedar-subset policy file or evaluate requests against it
 
-Run 'agent-auditor scan --help' or 'agent-auditor policy --help' for options.
+Run 'agent-auditor <command> --help' for options.
 
 Exit codes: 0 ok, 1 findings at or above --fail-on, 2 usage error, 3 cannot read input.
 ";
@@ -42,6 +44,27 @@ Options:
   -h, --help                         Print this help
 
 Exit codes: 0 ok, 1 findings at or above --fail-on, 2 usage error, 3 cannot read input.
+";
+
+const ATTACK_USAGE: &str = "\
+Run the deterministic attack probes over a scan and print a 0-100 trust score.
+
+Usage:
+  agent-auditor attack [OPTIONS] <PATH>...
+
+Options:
+  --format <text|json>   Output format [default: text]
+  --output <FILE>        Write the report to FILE instead of stdout
+  --policy <FILE>        Evaluate servers and tools against a Cedar-subset policy;
+                         enables probe AT08 (skipped without it)
+  --min-score <0-100>    Exit 1 when the score is below this value (default: 70)
+  -h, --help             Print this help
+
+Score: 100 minus 25 per error, 10 per warning, 2 per note (AA000 counts 0), floor 0.
+Grades: A >= 90, B >= 75, C >= 60, D >= 40, else F.
+
+Exit codes: 0 score >= --min-score, 1 score below it, 2 usage error,
+3 cannot read input or invalid policy.
 ";
 
 const POLICY_USAGE: &str = "\
@@ -105,6 +128,7 @@ fn run(args: &[String]) -> Result<u8, Fail> {
             Ok(0)
         }
         "scan" => scan_cmd(&args[1..]),
+        "attack" => attack_cmd(&args[1..]),
         "rules" => rules_cmd(&args[1..]),
         "policy" => policy_cmd(&args[1..]),
         other => Err(Fail::Usage(format!("unknown command '{other}'"))),
@@ -179,6 +203,67 @@ fn scan_cmd(args: &[String]) -> Result<u8, Fail> {
     }
     let failed = matches!((fail_on, report.max_level()), (Some(t), Some(m)) if m >= t);
     Ok(u8::from(failed))
+}
+
+fn attack_cmd(args: &[String]) -> Result<u8, Fail> {
+    let mut format = "text";
+    let mut out_file: Option<&str> = None;
+    let mut policy_file: Option<&str> = None;
+    let mut min_score = attack::DEFAULT_MIN_SCORE;
+    let mut paths = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                print!("{ATTACK_USAGE}");
+                return Ok(0);
+            }
+            "--format" => {
+                format = value(args, &mut i, "--format")?;
+                if !matches!(format, "text" | "json") {
+                    return Err(Fail::Usage(format!("unknown format '{format}'")));
+                }
+            }
+            "--output" => out_file = Some(value(args, &mut i, "--output")?),
+            "--policy" => policy_file = Some(value(args, &mut i, "--policy")?),
+            "--min-score" => {
+                let v = value(args, &mut i, "--min-score")?;
+                min_score = v.parse::<u8>().ok().filter(|n| *n <= 100).ok_or_else(|| {
+                    Fail::Usage(format!("--min-score must be an integer 0-100, got '{v}'"))
+                })?;
+            }
+            "--" => {
+                paths.extend(args[i + 1..].iter().map(PathBuf::from));
+                break;
+            }
+            flag if flag.starts_with('-') && flag.len() > 1 => {
+                return Err(Fail::Usage(format!("unknown option '{flag}'")));
+            }
+            path => paths.push(PathBuf::from(path)),
+        }
+        i += 1;
+    }
+    if paths.is_empty() {
+        return Err(Fail::Usage("attack needs at least one path".into()));
+    }
+    let report = match policy_file {
+        Some(f) => scan::scan_paths_with_policy(&paths, &load_policy(f)?),
+        None => scan::scan_paths(&paths),
+    }
+    .map_err(|e| Fail::Input(e.to_string()))?;
+    let mut r = attack::run(&report, policy_file.is_some());
+    r.min_score = min_score;
+    let rendered = if format == "json" {
+        r.to_json()
+    } else {
+        r.to_text()
+    };
+    match out_file {
+        Some(f) => std::fs::write(f, rendered)
+            .map_err(|e| Fail::Input(format!("cannot write {f}: {e}")))?,
+        None => print!("{rendered}"),
+    }
+    Ok(u8::from(!r.passed()))
 }
 
 fn rules_cmd(args: &[String]) -> Result<u8, Fail> {

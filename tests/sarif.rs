@@ -144,7 +144,7 @@ fn catalog_is_ordered_and_complete() {
         ids,
         vec![
             "AA000", "AA001", "AA002", "AA003", "AA004", "AA005", "AA006", "AA007", "AA008",
-            "AA009", "AA010", "AA011"
+            "AA009", "AA010", "AA011", "AA012", "AA013"
         ]
     );
     assert_eq!(rules::index_of("AA003"), Some(3));

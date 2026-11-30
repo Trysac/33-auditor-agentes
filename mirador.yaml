@@ -1,5 +1,5 @@
 schema: mirador.v1
 code: "33"
 name: Auditor de agentes y MCP
-phase: F3
-phase_goal: "S3 attack tests and score"
+phase: F4
+phase_goal: "S4 sandbox without Docker"

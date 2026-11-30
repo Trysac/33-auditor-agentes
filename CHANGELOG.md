@@ -4,6 +4,29 @@ All notable changes to this project are documented here (Keep a Changelog, SemVe
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-30
+
+### Added
+
+- S3 attack probes and trust score (ADR 0007, deterministic, no model):
+  `agent-auditor attack [--format text|json] [--output FILE] [--policy FILE] [--min-score N] <PATH>...`
+  runs 11 probes (AT01-AT11) in six categories over a scan and prints a 0-100 score and an A-F
+  grade; exit 1 when the score is below `--min-score` (default 70). JSON schema
+  `agent-auditor.attack.v1`.
+- Rule AA012 `prompt-leak-channel` (error): an MCP tool parameter named like the system prompt or
+  conversation, or tool text asking the model to hand them over.
+- Rule AA013 `typosquat-server-package` (warning): an MCP server package one edit (names of 6-11
+  characters) or two edits (12 or more) from a built-in list of 20 known server packages.
+- Library API: `attack::{probes, score, grade, run, AttackReport}` and `known_packages`.
+- Attack fixtures in `fixtures/attack/` (7 cases) and 4 new corpus cases.
+
+### Changed
+
+- The rule catalog (`agent-auditor rules`, SARIF `tool.driver.rules`) now lists AA012 and AA013,
+  so the golden file `tests/golden/basic.sarif` gains both rule entries and tool version 0.3.0.
+  Results are unchanged.
+- Scans can report the new rules AA012 and AA013 on configs that produced no finding before.
+
 ## [0.2.0] - 2026-11-30
 
 ### Added

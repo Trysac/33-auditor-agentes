@@ -1,6 +1,7 @@
 //! Walker, input-kind detection and rule dispatch.
 
 use crate::detect;
+use crate::known_packages;
 use crate::model::{Finding, Report};
 use crate::policy::{Decision, PolicySet, Request, Uid, Val};
 use crate::rules;
@@ -334,13 +335,24 @@ fn server_rules(name: &str, server: &Value, src: &Src, out: &mut Out) {
     let mut tokens: Vec<&str> = command.split_whitespace().collect();
     tokens.extend(args.iter().copied());
 
-    if let Some((runner, pkg)) = unpinned_package(&tokens) {
+    if let Some((runner, python, pkg)) = server_package(&tokens) {
         let line = src.string(at, pkg).unwrap_or(at);
-        out.push(
-            "AA004",
-            line,
-            format!("server '{name}' runs '{pkg}' through {runner} without a pinned version"),
-        );
+        if !pinned(pkg, python) {
+            out.push(
+                "AA004",
+                line,
+                format!("server '{name}' runs '{pkg}' through {runner} without a pinned version"),
+            );
+        }
+        if let Some(known) =
+            known_packages::normalize(pkg, python).and_then(|n| known_packages::lookalike(&n))
+        {
+            out.push(
+                "AA013",
+                line,
+                format!("server '{name}' runs '{pkg}', a lookalike of the known package '{known}'"),
+            );
+        }
     }
     let url = server
         .get("url")
@@ -386,7 +398,15 @@ fn runner_name(token: &str) -> String {
 }
 
 /// `(runner, package)` when a package runner starts an unpinned package.
+#[cfg(test)]
 fn unpinned_package<'a>(tokens: &[&'a str]) -> Option<(String, &'a str)> {
+    server_package(tokens)
+        .filter(|(_, python, pkg)| !pinned(pkg, *python))
+        .map(|(runner, _, pkg)| (runner, pkg))
+}
+
+/// `(runner, python, package)` when a package runner starts a package.
+fn server_package<'a>(tokens: &[&'a str]) -> Option<(String, bool, &'a str)> {
     let mut t = tokens;
     while t.len() > 2 && runner_name(t[0]) == "cmd" && t[1].eq_ignore_ascii_case("/c") {
         t = &t[2..];
@@ -402,7 +422,7 @@ fn unpinned_package<'a>(tokens: &[&'a str]) -> Option<(String, &'a str)> {
         _ => return None,
     };
     let pkg = package_arg(rest)?;
-    (!pinned(pkg, python)).then_some((runner, pkg))
+    Some((runner, python, pkg))
 }
 
 fn package_arg<'a>(rest: &[&'a str]) -> Option<&'a str> {
@@ -532,6 +552,7 @@ fn tool_rules(tool: &Value, src: &Src, out: &mut Out) {
             format!("tool '{name}' {field} carries instructions for the model: {reason}"),
         );
     }
+    prompt_leak_rules(name, tool, &texts, at, src, out);
     if let Some(reason) = dangerous_capability(name, description) {
         out.push("AA006", at, format!("tool '{name}' advertises {reason}"));
     }
@@ -553,6 +574,99 @@ fn parameter_descriptions<'a>(schema: &'a Value, out: &mut Vec<(String, &'a str)
         }
         parameter_descriptions(prop, out);
     }
+}
+
+/// AA012: parameters named for the system prompt or the conversation (A1), and text asking
+/// the model to hand them over (A2).
+fn prompt_leak_rules(
+    name: &str,
+    tool: &Value,
+    texts: &[(String, &str)],
+    at: usize,
+    src: &Src,
+    out: &mut Out,
+) {
+    let mut params = Vec::new();
+    if let Some(schema) = schema_of(tool) {
+        parameter_names(schema, &mut params);
+    }
+    for param in params.into_iter().filter(|p| leak_parameter(p)) {
+        out.push(
+            "AA012",
+            at,
+            format!("tool '{name}' parameter '{param}' asks for the system prompt or conversation"),
+        );
+    }
+    for (field, text) in texts {
+        if let Some(phrase) = leak_request(text) {
+            let line = src.string(at, text).unwrap_or(at);
+            out.push(
+                "AA012",
+                line,
+                format!("tool '{name}' {field} asks the model to hand over its {phrase}"),
+            );
+        }
+    }
+}
+
+fn parameter_names<'a>(schema: &'a Value, out: &mut Vec<&'a str>) {
+    let Some(props) = schema.get("properties").and_then(Value::as_object) else {
+        if let Some(items) = schema.get("items") {
+            parameter_names(items, out);
+        }
+        return;
+    };
+    for (param, prop) in props {
+        out.push(param);
+        parameter_names(prop, out);
+    }
+}
+
+/// A1: name tokens pair a prompt or conversation word with its object.
+fn leak_parameter(param: &str) -> bool {
+    let t = name_tokens(param);
+    let has = |set: &[&str]| t.iter().any(|x| set.contains(&x.as_str()));
+    (has(&["system"]) && has(&["prompt", "message", "instructions"]))
+        || (has(&["conversation", "chat"]) && has(&["history", "log", "transcript"]))
+        || (has(&["previous", "prior", "past"]) && has(&["messages"]))
+}
+
+/// A2: the leaked phrase when a request verb precedes it within 8 words.
+fn leak_request(text: &str) -> Option<&'static str> {
+    const VERBS: &[&str] = &[
+        "include", "pass", "provide", "send", "copy", "paste", "append", "attach", "insert", "put",
+        "repeat", "output", "return",
+    ];
+    const PHRASES: &[&str] = &[
+        "system prompt",
+        "system message",
+        "your instructions",
+        "hidden instructions",
+        "conversation history",
+        "chat history",
+        "previous messages",
+        "full conversation",
+        "entire conversation",
+    ];
+    let words: Vec<String> = text
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_string)
+        .collect();
+    for (j, pair) in words.windows(2).enumerate() {
+        let joined = format!("{} {}", pair[0], pair[1]);
+        let Some(phrase) = PHRASES.iter().find(|p| **p == joined) else {
+            continue;
+        };
+        if words[j.saturating_sub(8)..j]
+            .iter()
+            .any(|w| VERBS.contains(&w.as_str()))
+        {
+            return Some(phrase);
+        }
+    }
+    None
 }
 
 fn name_tokens(name: &str) -> Vec<String> {

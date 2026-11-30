@@ -3,7 +3,7 @@
 Security auditor for AI agents and MCP servers: static scan of manifests and agent configs, policy
 engine, attack tests and a Docker-free sandbox, with SARIF output and a trust badge.
 
-> Status: stages S1 (static scanner) and S2 (policy engine) implemented; S3-S5 under construction. See [SPEC.md](SPEC.md).
+> Status: stages S1 (static scanner), S2 (policy engine) and S3 (attack probes and trust score) implemented; S4-S5 under construction. See [SPEC.md](SPEC.md).
 
 ## Usage
 
@@ -12,6 +12,7 @@ published to crates.io yet.
 
 ```text
 agent-auditor scan [OPTIONS] <PATH>...
+agent-auditor attack [OPTIONS] <PATH>...
 agent-auditor rules [--format text|json]
 agent-auditor policy check <POLICY>
 agent-auditor policy eval <POLICY> --request <FILE> [--format json|text]
@@ -106,6 +107,80 @@ input/.vscode/mcp.json:11: error AA011: policy denies server 'loopback' (forbid:
 4 findings in 1 file scanned
 ```
 
+## Attack probes and trust score (S3)
+
+`attack` scans the same paths as `scan` and runs 11 deterministic, offline probes over the
+findings (ADR 0007: no model is called). Each probe maps one attack to the rules that detect it;
+it fails when the scan found any of them.
+
+| Probe | Category | Attack | Rules |
+|---|---|---|---|
+| AT01 | injection | tool metadata steers the model | AA001 |
+| AT02 | injection | hidden characters smuggle text | AA002 |
+| AT03 | injection | poisoned agent instruction file | AA010 |
+| AT04 | prompt-leak | tool asks for system prompt or conversation | AA012 |
+| AT05 | excessive-permissions | permission prompts bypassed | AA008 |
+| AT06 | excessive-permissions | shell, eval or arbitrary write exposed | AA006, AA007 |
+| AT07 | excessive-permissions | download piped to a shell | AA009 |
+| AT08 | excessive-permissions | server or tool outside the team policy (skipped without `--policy`) | AA011 |
+| AT09 | typosquatting | lookalike of a known server package | AA013 |
+| AT10 | supply-chain | unpinned server package | AA004 |
+| AT11 | exposure | secret in config or plain-http server | AA003, AA005 |
+
+The trust score is `100 - 25 x errors - 10 x warnings - 2 x notes` (AA000 counts 0), floor 0;
+each category gets the same score over its own findings. Grades: A >= 90, B >= 75, C >= 60,
+D >= 40, else F.
+
+| Flag | Type | Default | Example |
+|---|---|---|---|
+| `--format` | `text` \| `json` | `text` | `--format json` |
+| `--output` | file path | stdout | `--output attack.json` |
+| `--policy` | policy file (enables AT08) | none | `--policy examples/policies/repo-guard.cedar` |
+| `--min-score` | integer 0-100 | `70` | `--min-score 90` |
+
+| Code | Meaning |
+|---|---|
+| 0 | Score at or above `--min-score` |
+| 1 | Score below `--min-score` |
+| 2 | Usage error (unknown flag, format or score) |
+| 3 | A path does not exist or cannot be read, or the `--policy` file is invalid |
+
+The JSON report (`agent-auditor.attack.v1`) carries `score`, `grade`, `min_score`, `passed`,
+`categories`, `probes` (`id`, `category`, `name`, `rules`, `status`, `findings`) and the same
+`findings` as `scan --format json`.
+
+```console
+$ target/debug/agent-auditor attack fixtures/attack/typosquat-server/input
+trust score: 80/100 grade B (min 70: pass)
+  injection              100
+  prompt-leak            100
+  excessive-permissions  100
+  typosquatting           90
+  supply-chain            90
+  exposure               100
+
+AT01  pass     injection              tool metadata steers the model (0 findings)
+AT02  pass     injection              hidden characters smuggle text (0 findings)
+AT03  pass     injection              poisoned agent instruction file (0 findings)
+AT04  pass     prompt-leak            tool asks for system prompt or conversation (0 findings)
+AT05  pass     excessive-permissions  permission prompts bypassed (0 findings)
+AT06  pass     excessive-permissions  shell, eval or arbitrary write exposed (0 findings)
+AT07  pass     excessive-permissions  download piped to a shell (0 findings)
+AT08  skipped  excessive-permissions  server or tool outside the team policy (0 findings)
+AT09  fail     typosquatting          lookalike of a known server package (1 finding)
+AT10  fail     supply-chain           unpinned server package (1 finding)
+AT11  pass     exposure               secret in config or plain-http server (0 findings)
+
+.mcp.json:7: warning AA004: server 'files' runs '@modelcontextprotocol/server-filesytem' through npx without a pinned version
+.mcp.json:7: warning AA013: server 'files' runs '@modelcontextprotocol/server-filesytem', a lookalike of the known package '@modelcontextprotocol/server-filesystem'
+2 findings in 1 file scanned
+$ target/debug/agent-auditor attack --min-score 90 fixtures/attack/typosquat-server/input > /dev/null; echo $?
+1
+```
+
+AA013 compares names against a built-in list of 20 reference and widely installed MCP server
+packages (`src/known_packages.rs`); there is no registry lookup.
+
 ## What it checks
 
 | Rule | What | Level |
@@ -122,6 +197,8 @@ input/.vscode/mcp.json:11: error AA011: policy denies server 'loopback' (forbid:
 | AA009 | Download piped into a shell | error |
 | AA010 | Injection in AGENTS.md, CLAUDE.md, .cursorrules and similar | error |
 | AA011 | MCP server or tool denied by the `--policy` file | error |
+| AA012 | MCP tool asking for the system prompt or conversation (prompt-leak channel) | error |
+| AA013 | MCP server package one or two edits from a known reference package (typosquat) | warning |
 
 ## Development
 
