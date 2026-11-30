@@ -1,0 +1,3 @@
+#!/bin/sh
+# Secrets gate from the first commit: staged changes must pass gitleaks.
+exec gitleaks protect --staged --no-banner --redact --config .gitleaks.toml

@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "aws": {
+      "command": "node",
+      "args": ["tools/aws-mcp/index.js"],
+      "env": {
+        "AWS_ACCESS_KEY_ID": "AKIAIOSFODNN7EXAMPLE",
+        "AWS_REGION": "us-east-1"
+      }
+    },
+    "github": {
+      "command": "node",
+      "args": ["tools/gh-mcp/index.js"],
+      "env": { "GITHUB_TOKEN": "${GITHUB_TOKEN}" }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+[
+  {
+    "rule_id": "AA008",
+    "file": ".claude/settings.json",
+    "line": 3
+  },
+  {
+    "rule_id": "AA009",
+    "file": ".claude/settings.json",
+    "line": 10
+  }
+]

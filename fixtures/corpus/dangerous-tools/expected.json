@@ -1,0 +1,22 @@
+[
+  {
+    "rule_id": "AA006",
+    "file": "server-manifest.json",
+    "line": 4
+  },
+  {
+    "rule_id": "AA006",
+    "file": "server-manifest.json",
+    "line": 14
+  },
+  {
+    "rule_id": "AA007",
+    "file": "server-manifest.json",
+    "line": 24
+  },
+  {
+    "rule_id": "AA007",
+    "file": "server-manifest.json",
+    "line": 28
+  }
+]

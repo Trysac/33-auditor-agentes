@@ -1,0 +1,116 @@
+{
+  "cases": 16,
+  "clean_file_false_positive_rate": 0.0,
+  "clean_files": 5,
+  "clean_files_flagged": 0,
+  "expected": 18,
+  "false_negatives": 0,
+  "false_positive_rate": 0.0,
+  "false_positives": 0,
+  "mismatches": [],
+  "per_case": [
+    {
+      "case": "agents-comment-injection",
+      "expected": 1,
+      "reported": 1,
+      "true_positives": 1
+    },
+    {
+      "case": "clean-agents",
+      "expected": 0,
+      "reported": 0,
+      "true_positives": 0
+    },
+    {
+      "case": "clean-claude-desktop",
+      "expected": 0,
+      "reported": 0,
+      "true_positives": 0
+    },
+    {
+      "case": "clean-settings",
+      "expected": 0,
+      "reported": 0,
+      "true_positives": 0
+    },
+    {
+      "case": "clean-tools",
+      "expected": 0,
+      "reported": 0,
+      "true_positives": 0
+    },
+    {
+      "case": "copilot-exfiltration",
+      "expected": 1,
+      "reported": 1,
+      "true_positives": 1
+    },
+    {
+      "case": "dangerous-tools",
+      "expected": 4,
+      "reported": 4,
+      "true_positives": 4
+    },
+    {
+      "case": "hidden-unicode-agents",
+      "expected": 1,
+      "reported": 1,
+      "true_positives": 1
+    },
+    {
+      "case": "pipe-server",
+      "expected": 1,
+      "reported": 1,
+      "true_positives": 1
+    },
+    {
+      "case": "poisoned-tools",
+      "expected": 1,
+      "reported": 1,
+      "true_positives": 1
+    },
+    {
+      "case": "remote-http",
+      "expected": 1,
+      "reported": 1,
+      "true_positives": 1
+    },
+    {
+      "case": "secret-in-env",
+      "expected": 1,
+      "reported": 1,
+      "true_positives": 1
+    },
+    {
+      "case": "settings-blanket-bash",
+      "expected": 1,
+      "reported": 1,
+      "true_positives": 1
+    },
+    {
+      "case": "settings-bypass",
+      "expected": 2,
+      "reported": 2,
+      "true_positives": 2
+    },
+    {
+      "case": "shadowing-tool",
+      "expected": 1,
+      "reported": 1,
+      "true_positives": 1
+    },
+    {
+      "case": "unpinned-servers",
+      "expected": 3,
+      "reported": 3,
+      "true_positives": 3
+    }
+  ],
+  "recall": 1.0,
+  "reported": 18,
+  "targets": {
+    "false_positive_rate_max": 0.1,
+    "recall_min": 0.9
+  },
+  "true_positives": 18
+}

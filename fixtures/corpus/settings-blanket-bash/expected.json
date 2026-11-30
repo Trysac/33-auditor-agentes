@@ -1,0 +1,7 @@
+[
+  {
+    "rule_id": "AA008",
+    "file": ".claude/settings.local.json",
+    "line": 5
+  }
+]

@@ -1,0 +1,17 @@
+[
+  {
+    "rule_id": "AA004",
+    "file": ".mcp.json",
+    "line": 5
+  },
+  {
+    "rule_id": "AA004",
+    "file": ".mcp.json",
+    "line": 13
+  },
+  {
+    "rule_id": "AA004",
+    "file": ".mcp.json",
+    "line": 17
+  }
+]

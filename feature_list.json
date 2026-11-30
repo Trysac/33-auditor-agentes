@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "rules": "NEVER delete or edit steps/descriptions; mutate ONLY `passes` after running `verification_cmd`.",
+  "features": [
+    {
+      "id": "F001",
+      "category": "functional",
+      "description": "S1 T1: finding model and deterministic SARIF 2.1.0 renderer with golden test",
+      "spec_ref": "SPEC.md#R10",
+      "verification_cmd": "python scripts/test-compact.py",
+      "steps": ["Render a fixed report to SARIF", "Compare byte-for-byte with tests/golden/basic.sarif"],
+      "passes": true
+    },
+    {
+      "id": "F002",
+      "category": "functional",
+      "description": "S1 T2: recursive walker, input kind detection, exclusions, AA000 for malformed K1/K3",
+      "spec_ref": "SPEC.md#R1",
+      "verification_cmd": "python scripts/test-compact.py",
+      "steps": ["Scan a temp tree with excluded dirs and big files", "Check visited files, relative paths and AA000"],
+      "passes": true
+    },
+    {
+      "id": "F003",
+      "category": "functional",
+      "description": "S1 T3: rules AA001-AA010 with one positive and one negative case each; secrets masked",
+      "spec_ref": "SPEC.md#R2",
+      "verification_cmd": "python scripts/test-compact.py",
+      "steps": ["Run each rule on a positive and a negative input", "Check no output contains a full secret"],
+      "passes": true
+    },
+    {
+      "id": "F004",
+      "category": "functional",
+      "description": "S1 T4: CLI scan/rules, formats sarif/text/json, --output, --fail-on and exit codes 0-3",
+      "spec_ref": "SPEC.md#interface-contracts",
+      "verification_cmd": "python scripts/test-compact.py",
+      "steps": ["Run the built binary for each exit code", "Check stdout is data and stderr diagnostics"],
+      "passes": true
+    },
+    {
+      "id": "F005",
+      "category": "functional",
+      "description": "S1 T5: synthetic corpus matched exactly; false-positive rate and recall written to evidence",
+      "spec_ref": "SPEC.md#R11",
+      "verification_cmd": "make corpus",
+      "steps": ["Scan every fixtures/corpus case", "Compare with expected.json and write corpus-metrics.json"],
+      "passes": true
+    }
+  ]
+}

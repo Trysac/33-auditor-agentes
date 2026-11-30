@@ -1,0 +1,3 @@
+#!/bin/sh
+# Local CI gate (protocol 3.4): push only when make ci is green.
+exec python scripts/ci.py ci

@@ -1,0 +1,30 @@
+[package]
+name = "agent-auditor"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+description = "Security auditor for AI agents and MCP servers: static scan, policy engine, attack tests, Docker-free sandbox, SARIF output"
+repository = "https://github.com/Trysac/33-auditor-agentes"
+readme = "README.md"
+keywords = ["mcp", "security", "sarif", "ai-agents", "audit"]
+categories = ["command-line-utilities", "development-tools"]
+
+[lib]
+name = "agent_auditor"
+path = "src/lib.rs"
+
+[[bin]]
+name = "agent-auditor"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
