@@ -1,6 +1,6 @@
 # Auditor de agentes y MCP — state
 
-Last update: 2026-11-30 (S2 closed)
+Last update: 2026-11-30 (S3 SPEC written)
 Phase: F3 — S3 attack tests and score
 
 ## Waiting on Miguel
@@ -10,7 +10,7 @@ Phase: F3 — S3 attack tests and score
 none
 
 ## Next step
-- S3 on `feat/s3-attacks`: SPEC for attack tests and trust score (keystone phase 1), then RED, GREEN, review, close.
+- S3 on `feat/s3-attacks`: RED tests for AA012, AA013, attack module, CLI and fixtures (SPEC.md A1-A12), then GREEN, review, close.
 
 ## Blocks
 | Block | Content | Status | Verify |
