@@ -32,9 +32,8 @@ pub fn to_sarif(report: &Report) -> Value {
         .findings
         .iter()
         .map(|f| {
-            json!({
+            let mut r = json!({
                 "ruleId": f.rule_id,
-                "ruleIndex": rules::index_of(&f.rule_id).unwrap_or(0),
                 "level": f.level.as_str(),
                 "message": { "text": f.message },
                 "locations": [{
@@ -43,23 +42,45 @@ pub fn to_sarif(report: &Report) -> Value {
                         "region": { "startLine": f.line.max(1) }
                     }
                 }]
-            })
+            });
+            // An id outside the catalog has no index; pointing at rule 0 would mislabel it.
+            if let Some(i) = rules::index_of(&f.rule_id) {
+                r["ruleIndex"] = json!(i);
+            }
+            r
         })
         .collect();
+    let mut run = json!({
+        "tool": {
+            "driver": {
+                "name": "agent-auditor",
+                "version": env!("CARGO_PKG_VERSION"),
+                "informationUri": INFORMATION_URI,
+                "rules": driver_rules
+            }
+        },
+        "results": results
+    });
+    if !report.skipped.is_empty() {
+        let notes: Vec<Value> = report
+            .skipped
+            .iter()
+            .map(|s| {
+                json!({
+                    "level": "warning",
+                    "message": { "text": format!("skipped {}: {}", s.file, s.reason.as_str()) }
+                })
+            })
+            .collect();
+        run["invocations"] = json!([{
+            "executionSuccessful": true,
+            "toolExecutionNotifications": notes
+        }]);
+    }
     json!({
         "$schema": SARIF_SCHEMA,
         "version": SARIF_VERSION,
-        "runs": [{
-            "tool": {
-                "driver": {
-                    "name": "agent-auditor",
-                    "version": env!("CARGO_PKG_VERSION"),
-                    "informationUri": INFORMATION_URI,
-                    "rules": driver_rules
-                }
-            },
-            "results": results
-        }]
+        "runs": [run]
     })
 }
 

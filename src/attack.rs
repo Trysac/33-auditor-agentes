@@ -307,10 +307,10 @@ impl AttackReport {
             ));
         }
         s.push('\n');
-        s.push_str(&output::to_text(&Report {
-            files_scanned: self.files_scanned,
-            findings: self.findings.clone(),
-        }));
+        s.push_str(&output::to_text(&Report::new(
+            self.files_scanned,
+            self.findings.clone(),
+        )));
         s
     }
 }

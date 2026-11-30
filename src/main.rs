@@ -1,11 +1,17 @@
 //! `agent-auditor` command line.
 
 use agent_auditor::badge::{self, Badge};
-use agent_auditor::model::Level;
+use agent_auditor::model::{Level, Report};
 use agent_auditor::policy::{self, Decision, PolicySet, Request, Response};
 use agent_auditor::{attack, output, registry, rules, sandbox, sarif, scan};
+use serde::Serialize;
 use std::path::PathBuf;
 use std::process::ExitCode;
+
+/// Schema id of `rules --format json` (ADR 0010).
+const RULES_SCHEMA: &str = "agent-auditor.rules.v1";
+/// Schema id of each `policy eval` JSON response (ADR 0010).
+const POLICY_EVAL_SCHEMA: &str = "agent-auditor.policy-eval.v1";
 
 const USAGE: &str = "\
 agent-auditor: security auditor for AI agent configs and MCP servers
@@ -34,7 +40,8 @@ Commands:
 
 Run 'agent-auditor <command> --help' for options.
 
-Exit codes: 0 ok, 1 findings at or above --fail-on, 2 usage error, 3 cannot read input.
+Exit codes: 0 ok, 1 findings at or above --fail-on or skipped files, 2 usage error,
+3 cannot read input.
 ";
 
 const SCAN_USAGE: &str = "\
@@ -52,7 +59,12 @@ Options:
                                      Cedar-subset policy; denials are AA011 findings
   -h, --help                         Print this help
 
-Exit codes: 0 ok, 1 findings at or above --fail-on, 2 usage error, 3 cannot read input.
+Files over 1 MiB, unreadable files or directories, and directories nested more than 64
+levels deep are not scanned: each one is listed in 'skipped' (JSON), as a SARIF
+notification and as 'warning: skipped <file>: <reason>' on stderr.
+
+Exit codes: 0 ok, 1 findings at or above --fail-on, or skipped files (unless
+--fail-on none), 2 usage error, 3 cannot read input or invalid --policy.
 ";
 
 const ATTACK_USAGE: &str = "\
@@ -72,8 +84,8 @@ Options:
 Score: 100 minus 25 per error, 10 per warning, 2 per note (AA000 counts 0), floor 0.
 Grades: A >= 90, B >= 75, C >= 60, D >= 40, else F.
 
-Exit codes: 0 score >= --min-score, 1 score below it, 2 usage error,
-3 cannot read input or invalid policy.
+Exit codes: 0 score >= --min-score, 1 score below it or skipped files (see scan --help),
+2 usage error, 3 cannot read input or invalid policy.
 ";
 
 const POLICY_USAGE: &str = "\
@@ -84,7 +96,8 @@ Usage:
   agent-auditor policy eval <POLICY> --request <FILE> [--format json|text]
 
 Commands:
-  check   Parse POLICY; print '<n> policies OK' or one 'file:line:col: error: ...' per error
+  check   Parse POLICY; print '<n> policies OK', or one 'file:line:col: error: ...' per
+          error on stderr
   eval    Decide each request in FILE (one JSON object, or an array of them)
 
 Options:
@@ -123,8 +136,9 @@ Options:
 
 The child gets a scrubbed environment (SystemRoot, SystemDrive, windir, ComSpec,
 PATHEXT, PATH, NUMBER_OF_PROCESSORS, PROCESSOR_ARCHITECTURE, OS; TEMP and TMP set
-to the working directory). No filesystem or network isolation: the command runs
-as the current user. Linux has no backend yet (ADR 0008).
+to the working directory). The sandbox limits resources only; it is
+not an isolation boundary: no filesystem or network isolation, the command runs as
+the current user and can read and write what that user can. Linux has no backend yet (ADR 0008).
 
 Exit codes: 0 exited with code 0, 1 non-zero exit, limit hit, timeout or policy
 denial, 2 usage error, 3 cannot start the command or read input (also: no backend
@@ -223,9 +237,20 @@ fn run(args: &[String]) -> Result<u8, Fail> {
 
 fn value<'a>(args: &'a [String], i: &mut usize, flag: &str) -> Result<&'a str, Fail> {
     *i += 1;
-    args.get(*i)
-        .map(String::as_str)
-        .ok_or_else(|| Fail::Usage(format!("{flag} needs a value")))
+    match args.get(*i).map(String::as_str) {
+        None => Err(Fail::Usage(format!("{flag} needs a value"))),
+        Some(v) if v.starts_with("--") => Err(Fail::Usage(format!(
+            "{flag} needs a value, got the option '{v}'"
+        ))),
+        Some(v) => Ok(v),
+    }
+}
+
+/// `warning: skipped <file>: <reason>` on stderr for each candidate the scan did not cover.
+fn warn_skipped(report: &Report) {
+    for s in &report.skipped {
+        eprintln!("warning: skipped {}: {}", s.file, s.reason.as_str());
+    }
 }
 
 fn scan_cmd(args: &[String]) -> Result<u8, Fail> {
@@ -277,6 +302,7 @@ fn scan_cmd(args: &[String]) -> Result<u8, Fail> {
         None => scan::scan_paths(&paths),
     }
     .map_err(|e| Fail::Input(e.to_string()))?;
+    warn_skipped(&report);
     let rendered = match format {
         "json" => output::to_json(&report),
         "text" => output::to_text(&report),
@@ -288,7 +314,8 @@ fn scan_cmd(args: &[String]) -> Result<u8, Fail> {
         None => print!("{rendered}"),
     }
     let failed = matches!((fail_on, report.max_level()), (Some(t), Some(m)) if m >= t);
-    Ok(u8::from(failed))
+    let incomplete = fail_on.is_some() && !report.skipped.is_empty();
+    Ok(u8::from(failed || incomplete))
 }
 
 fn attack_cmd(args: &[String]) -> Result<u8, Fail> {
@@ -337,6 +364,7 @@ fn attack_cmd(args: &[String]) -> Result<u8, Fail> {
         None => scan::scan_paths(&paths),
     }
     .map_err(|e| Fail::Input(e.to_string()))?;
+    warn_skipped(&report);
     let mut r = attack::run(&report, policy_file.is_some());
     r.min_score = min_score;
     let rendered = if format == "json" {
@@ -349,7 +377,7 @@ fn attack_cmd(args: &[String]) -> Result<u8, Fail> {
             .map_err(|e| Fail::Input(format!("cannot write {f}: {e}")))?,
         None => print!("{rendered}"),
     }
-    Ok(u8::from(!r.passed()))
+    Ok(u8::from(!r.passed() || !report.skipped.is_empty()))
 }
 
 fn positive(args: &[String], i: &mut usize, flag: &str) -> Result<u64, Fail> {
@@ -503,6 +531,11 @@ fn badge_cmd(args: &[String]) -> Result<u8, Fail> {
                         badge::MAX_LABEL
                     )));
                 }
+                if label.chars().any(char::is_control) {
+                    return Err(Fail::Usage(
+                        "--label must not contain control characters".into(),
+                    ));
+                }
             }
             "--report" => report_file = Some(value(args, &mut i, "--report")?),
             "--policy" => policy_file = Some(value(args, &mut i, "--policy")?),
@@ -541,6 +574,7 @@ fn badge_cmd(args: &[String]) -> Result<u8, Fail> {
                 None => scan::scan_paths(&paths),
             }
             .map_err(|e| Fail::Input(e.to_string()))?;
+            warn_skipped(&report);
             let r = attack::run(&report, policy_file.is_some());
             (r.score, attack::grade(r.score))
         }
@@ -612,7 +646,18 @@ fn rules_cmd(args: &[String]) -> Result<u8, Fail> {
         i += 1;
     }
     if format == "json" {
-        let s = serde_json::to_string_pretty(rules::catalog()).expect("catalog serializes");
+        #[derive(Serialize)]
+        struct Json {
+            schema: &'static str,
+            tool_version: &'static str,
+            rules: &'static [rules::Rule],
+        }
+        let j = Json {
+            schema: RULES_SCHEMA,
+            tool_version: env!("CARGO_PKG_VERSION"),
+            rules: rules::catalog(),
+        };
+        let s = serde_json::to_string_pretty(&j).expect("catalog serializes");
         println!("{s}");
     } else {
         for r in rules::catalog() {
@@ -669,7 +714,7 @@ fn policy_check(args: &[String]) -> Result<u8, Fail> {
             Ok(0)
         }
         Err(errors) => {
-            print!("{}", diagnostics(file, &errors));
+            eprint!("{}", diagnostics(file, &errors));
             Ok(1)
         }
     }
@@ -729,10 +774,23 @@ fn policy_eval(args: &[String]) -> Result<u8, Fail> {
             .iter()
             .for_each(|r| print!("{}", text_response(r)));
     } else {
+        #[derive(Serialize)]
+        struct Json<'a> {
+            schema: &'static str,
+            #[serde(flatten)]
+            response: &'a Response,
+        }
+        let tagged: Vec<Json> = responses
+            .iter()
+            .map(|response| Json {
+                schema: POLICY_EVAL_SCHEMA,
+                response,
+            })
+            .collect();
         let s = if many {
-            serde_json::to_string_pretty(&responses)
+            serde_json::to_string_pretty(&tagged)
         } else {
-            serde_json::to_string_pretty(&responses[0])
+            serde_json::to_string_pretty(&tagged[0])
         };
         println!("{}", s.expect("response serializes"));
     }

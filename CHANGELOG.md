@@ -4,6 +4,36 @@ All notable changes to this project are documented here (Keep a Changelog, SemVe
 
 ## [Unreleased]
 
+### Added
+
+- `scan` reports what it did not cover: candidate files over 1 MiB, unreadable files or
+  directories, and directories more than 64 levels deep go to `skipped` (`too_large`,
+  `unreadable`, `too_deep`) in JSON, a SARIF `invocations[0].toolExecutionNotifications`
+  warning, `, K skipped` in the text summary and `warning: skipped <file>: <reason>` on stderr.
+  Also printed by `attack` and `badge`.
+- Schema ids: scan JSON `agent-auditor.scan.v1` with `tool_version`; each `policy eval` response
+  `agent-auditor.policy-eval.v1`.
+- Compatibility policy (ADR 0010): SemVer covers the CLI, exit codes and JSON/SARIF outputs by
+  schema id; the Rust library API is not covered.
+- Library API: `model::{Skipped, SkipReason}`, `Report::{skipped, with_skipped}`,
+  `scan::MAX_WALK_DEPTH`, `output::SCAN_SCHEMA`, `registry::MAX_REPORT_BYTES`.
+
+### Changed
+
+- Breaking: `rules --format json` prints `{"schema": "agent-auditor.rules.v1", "tool_version",
+  "rules": [...]}` instead of a bare array. Migration: read `.rules`.
+- Breaking: `policy check` prints its `file:line:col: error:` diagnostics on stderr, not stdout.
+  Migration: read stderr (exit code 1 unchanged).
+- `scan` exits 1 when a file is skipped, unless `--fail-on none`; `attack` exits 1 when a file is
+  skipped.
+- A flag value starting with `--` is a usage error (exit 2).
+- `registry build` refuses a report over 1 MiB (exit 3, file named).
+- `badge --label` rejects control characters (exit 2).
+- SARIF: a result whose rule is not in the catalog has no `ruleIndex` (was 0).
+- `sandbox --help`, README and the crate description state that the sandbox is not an isolation
+  boundary; `scan --help` states that an invalid `--policy` exits 3.
+- Golden file `tests/golden/basic.sarif` and the corpus results unchanged.
+
 ## [0.5.0] - 2026-11-30
 
 ### Added
