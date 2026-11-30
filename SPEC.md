@@ -44,11 +44,11 @@
 - X14 `--help`, README (sandbox section, limits, what it does not isolate, exit codes) and CHANGELOG 0.4.0 SHALL match the binary; README examples run as written.
 
 ## Task plan (atomic)
-- [ ] T1 (X1-X5) Job Object backend: FFI, suspended start, limits, event loop, tree kill, usage — verify: `make test`
-- [ ] T2 (X6-X8) environment, working directory, stdin, capture with truncation — verify: `make test`
-- [ ] T3 (X9-X11) config server spec, policy on launch and on process creation — verify: `make test`
-- [ ] T4 (X12, X13) report JSON/text, non-Windows stub, CLI `sandbox` and exit codes — verify: `make test`
-- [ ] T5 (X14) README, CHANGELOG, version 0.4.0, help sync — verify: `make ci`
+- [x] T1 (X1-X5) Job Object backend: FFI, suspended start, limits, event loop, tree kill, usage — verify: `make test`
+- [x] T2 (X6-X8) environment, working directory, stdin, capture with truncation — verify: `make test`
+- [x] T3 (X9-X11) config server spec, policy on launch and on process creation — verify: `make test`
+- [x] T4 (X12, X13) report JSON/text, non-Windows stub, CLI `sandbox` and exit codes — verify: `make test`
+- [x] T5 (X14) README, CHANGELOG, version 0.4.0, help sync — verify: `make ci`
 
 ## Test plan
 - Child program `examples/sandbox_probe.rs` (built by `cargo test --all-targets`): modes exit N, allocate MB, spin, spawn N, spawn `cmd`, sleep, grandchild writes a file late, print env, print cwd, echo stdin, print N bytes.

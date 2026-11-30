@@ -15,10 +15,10 @@ Runner: `make ci`
 ## Tasks
 | ID | Task | Specs | Route | Status | Commit |
 |---|---|---|---|---|---|
-| T0 | SPEC S4, ADR 0008, S3 spec archived | all | inline | done | pending |
-| T1 | Job Object backend | S1 | inline | pending | |
-| T2 | Environment, cwd, stdin, capture | S2 | inline | pending | |
-| T3 | Config server and policy | S3 | inline | pending | |
-| T4 | Report, stub, CLI sandbox | S4 | inline | pending | |
-| T5 | README, CHANGELOG 0.4.0 | S5 | inline | pending | |
-| T6 | Phase 3 review and close | all | inline | pending | |
+| T0 | SPEC S4, ADR 0008, S3 spec archived | all | inline | done | a699d1d |
+| T1 | Job Object backend | S1 | inline | done | f5b11bb |
+| T2 | Environment, cwd, stdin, capture | S2 | inline | done | f5b11bb |
+| T3 | Config server and policy | S3 | inline | done | f5b11bb |
+| T4 | Report, stub, CLI sandbox | S4 | inline | done | f5b11bb |
+| T5 | README, CHANGELOG 0.4.0 | S5 | inline | done | f5b11bb |
+| T6 | Phase 3 review and close | all | inline | done | this commit |
