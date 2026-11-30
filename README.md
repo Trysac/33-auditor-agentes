@@ -413,9 +413,10 @@ Text output is for humans and may change in a minor release. The Rust library AP
 
 - Toolchain: Rust is installed project-local in `.tools/` (ADR 0003). Run everything through
   `make` (or `python scripts/ci.py <target>`); builds use `-j 2`.
-- `make setup` enables the git hooks (`.githooks/pre-push` runs `make ci`).
-- `make ci` = format check, clippy with `-D warnings`, the test suite, corpus metrics and
-  gitleaks. No GitHub Actions: every check runs locally.
+- `make setup` enables the git hooks (`.githooks/pre-push` runs `make ci`; `.githooks/pre-commit`
+  adds pending CI run lines to `devlog/ci.jsonl` and runs gitleaks). A push leaves the tree clean.
+- `make ci` = format check, clippy with `-D warnings`, the test suite, corpus metrics, panel
+  tests, the Python script tests (`tests/test_*.py`) and gitleaks. No GitHub Actions: every check runs locally.
 - Tracking: follow seguimiento-v2 (Trysac/00c-mirador/standard/seguimiento-v2.md). Keep
   mirador.yaml, STATE.md and odd/tasks/*.md in that exact shape; update them in the same commit
   that changes the state. Anything that needs Miguel is `needs-miguel`, never a note inside `done`.

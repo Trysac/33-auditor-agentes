@@ -1,3 +1,5 @@
 #!/bin/sh
-# Secrets gate from the first commit: staged changes must pass gitleaks.
+# Consolidate pending CI runs into devlog/ci.jsonl (staged), then the secrets gate:
+# staged changes must pass gitleaks.
+python scripts/ci.py consolidate || exit 1
 exec gitleaks protect --staged --no-banner --redact --config .gitleaks.toml

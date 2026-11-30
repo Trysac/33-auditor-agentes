@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Local validation runner (protocol 3.4). No GitHub Actions: every check runs here.
 
-Usage: python scripts/ci.py <setup|fmt|lint|test|corpus|security|panel|ci|cargo ARGS...>
-Each run of ci/corpus appends one line to devlog/ci.jsonl.
+Usage: python scripts/ci.py <setup|fmt|lint|test|corpus|security|panel|ci|consolidate|cargo ARGS...>
+Each run of ci/corpus appends one line to the ignored .claude/tmp/ci-pending.jsonl, so the
+pre-push run leaves the tracked tree clean. `consolidate` (pre-commit hook) moves those lines
+into devlog/ci.jsonl and stages it with the next commit.
 """
 from __future__ import annotations
 
@@ -105,6 +107,11 @@ def step_panel() -> int:
     return run(["node", "--test", "panel/test/"]).returncode
 
 
+def step_scripts() -> int:
+    """Unit tests of the Python helper scripts (tests/test_*.py)."""
+    return run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"]).returncode
+
+
 def git(*args: str) -> str:
     p = subprocess.run(["git", *args], cwd=ROOT, text=True, capture_output=True)
     return p.stdout.strip()
@@ -117,14 +124,37 @@ def log_ci(target: str, ok: bool, minutes: float, failed_step: str | None,
             "sha": git("rev-parse", "--short", "HEAD"), "target": target,
             "conclusion": "success" if ok else "failure", "minutes": round(minutes, 2),
             "failed_step": failed_step, "tests_total": total, "tests_failed": failed}
-    with (ROOT / "devlog" / "ci.jsonl").open("a", encoding="utf-8", newline="\n") as f:
+    pending = pending_log()
+    pending.parent.mkdir(parents=True, exist_ok=True)
+    with pending.open("a", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(line, ensure_ascii=False) + "\n")
+
+
+def pending_log() -> Path:
+    """Ignored file that collects CI runs, so a pre-push run leaves the tracked tree clean."""
+    return ROOT / ".claude" / "tmp" / "ci-pending.jsonl"
+
+
+def consolidate() -> int:
+    """Append pending CI runs to devlog/ci.jsonl and stage it (called by the pre-commit hook)."""
+    pending = pending_log()
+    if not pending.exists():
+        return 0
+    text = pending.read_text(encoding="utf-8")
+    if text:
+        with (ROOT / "devlog" / "ci.jsonl").open("a", encoding="utf-8", newline="\n") as f:
+            f.write(text if text.endswith("\n") else text + "\n")
+        rc = subprocess.run(["git", "add", "devlog/ci.jsonl"], cwd=ROOT).returncode
+        if rc != 0:
+            return rc
+    pending.unlink()
+    return 0
 
 
 def ci() -> int:
     start = time.monotonic()
     total = failed = None
-    steps = ["fmt", "clippy", "test", "corpus", "panel", "security"]
+    steps = ["fmt", "clippy", "test", "corpus", "panel", "scripts", "security"]
     for name in steps:
         if name == "fmt":
             rc = cargo("fmt", "--all", "--check").returncode
@@ -136,6 +166,8 @@ def ci() -> int:
             rc = step_corpus()
         elif name == "panel":
             rc = step_panel()
+        elif name == "scripts":
+            rc = step_scripts()
         else:
             rc = step_security()
         if rc != 0:
@@ -157,6 +189,7 @@ def main() -> int:
         "security": step_security,
         "panel": step_panel,
         "ci": ci,
+        "consolidate": consolidate,
     }
     if target in simple:
         return simple[target]()
