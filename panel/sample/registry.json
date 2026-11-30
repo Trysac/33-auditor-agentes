@@ -1,0 +1,42 @@
+{
+  "schema": "agent-auditor.registry.v1",
+  "tool_version": "0.5.0",
+  "entries": [
+    {
+      "id": "a-clean",
+      "kind": "attack",
+      "passed": true,
+      "score": 100,
+      "grade": "A",
+      "outcome": null,
+      "server": null,
+      "findings": 0,
+      "report_version": "0.4.0"
+    },
+    {
+      "id": "b-poisoned",
+      "kind": "attack",
+      "passed": false,
+      "score": 25,
+      "grade": "F",
+      "outcome": null,
+      "server": null,
+      "findings": 2,
+      "report_version": "0.4.0"
+    },
+    {
+      "id": "c-fetch-server",
+      "kind": "sandbox",
+      "passed": true,
+      "score": null,
+      "grade": null,
+      "outcome": "exited",
+      "server": "fetch",
+      "findings": null,
+      "report_version": "0.4.0"
+    }
+  ],
+  "skipped": [
+    "notes.json"
+  ]
+}

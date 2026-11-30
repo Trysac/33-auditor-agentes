@@ -1,0 +1,27 @@
+{
+  "schema": "agent-auditor.attack.v1",
+  "tool_version": "0.4.0",
+  "files_scanned": 3,
+  "score": 25,
+  "grade": "A",
+  "min_score": 70,
+  "passed": false,
+  "categories": [],
+  "probes": [],
+  "findings": [
+    {
+      "rule_id": "AA003",
+      "level": "error",
+      "file": "tools.json",
+      "line": 4,
+      "message": "Tool description contains instructions aimed at the model"
+    },
+    {
+      "rule_id": "AA005",
+      "level": "error",
+      "file": ".mcp.json",
+      "line": 7,
+      "message": "Server is not pinned to a version"
+    }
+  ]
+}

@@ -18,6 +18,8 @@ agent-auditor policy check <POLICY>
 agent-auditor policy eval <POLICY> --request <FILE> [--format json|text]
 agent-auditor sandbox [OPTIONS] -- <COMMAND> [ARGS]...
 agent-auditor sandbox [OPTIONS] --config <FILE> --server <NAME>
+agent-auditor badge [OPTIONS] <PATH>... | --report <FILE>
+agent-auditor registry build <DIR> [--output <FILE>]
 agent-auditor --help | --version
 ```
 
@@ -284,6 +286,74 @@ permit (principal, action, resource);
 forbid (principal, action == Action::"spawn_process", resource)
   when { resource.image == "cmd.exe" };
 ```
+
+## Badge, registry and panel (S5)
+
+### Badge
+
+`badge` turns the attack trust score into a flat SVG badge or a
+[shields.io endpoint](https://shields.io/badges/endpoint-badge) JSON. It scans the paths and runs
+the attack probes exactly as `attack` does, or reads a saved `agent-auditor.attack.v1` report with
+`--report`; the grade is always recomputed from the score, never taken from the file. The message
+is `<score> <grade>`; widths use a fixed 7 px per character estimate, so the output is
+byte-for-byte deterministic. A low score is still a successful run: gate on `attack --min-score`.
+
+| Flag | Type | Default | Example |
+|---|---|---|---|
+| `--report` | attack JSON file (not with paths or `--policy`) | scan the paths | `--report attack.json` |
+| `--format` | `svg` \| `json` | `svg` | `--format json` |
+| `--label` | text, 1-40 characters (XML-escaped) | `agent audit` | `--label "mcp trust"` |
+| `--policy` | Cedar-subset policy file (paths only; enables AT08) | none | `--policy policy.cedar` |
+| `--output` | file path | stdout | `--output badge.svg` |
+
+Colors: A `#4c1`, B `#97ca00`, C `#dfb317`, D `#fe7d37`, F `#e05d44`.
+
+### Registry
+
+`registry build <DIR>` indexes the `*.json` files directly in DIR (not recursive) in file-name
+byte order. Attack reports give `score`, recomputed `grade`, `passed` and the finding count;
+sandbox reports give `outcome`, `server` and `passed`; `report_version` is each report's
+`tool_version`. Files with another schema are listed under `skipped`. Output is the pretty
+`agent-auditor.registry.v1` JSON (`--output <FILE>` writes it to a file).
+
+### Badge and registry exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Badge or registry written (whatever the score) |
+| 2 | Usage error (bad flag, `--report` with paths, label empty or over 40 characters) |
+| 3 | Cannot read input, invalid policy, invalid report, or a registry file that is invalid JSON or misses a required field (the message names the file) |
+
+### Badge and registry examples
+
+From the repository root after `python scripts/ci.py cargo build -j 2`:
+
+```console
+$ agent-auditor badge --format json fixtures/attack/poisoned-mix/input
+{"schemaVersion":1,"label":"agent audit","message":"25 F","color":"e05d44"}
+$ agent-auditor badge fixtures/attack/clean-setup/input --output badge.svg
+$ agent-auditor registry build fixtures/registry --output registry.json
+```
+
+Serve `badge.json` from any static host and point shields.io at it:
+`https://img.shields.io/endpoint?url=<URL of badge.json>`.
+
+### Panel
+
+`panel/` is a static page in TypeScript with no dependencies (ADR 0009). It shows a registry as a
+table sorted failing first, then by score, with filters by kind, status and id or server, and a
+summary with the mean attack score. Data is written with `textContent` only and the page carries
+a strict Content-Security-Policy. It needs Node 23.6 or newer to build (types are stripped by
+Node itself) and nothing to run:
+
+```console
+$ node panel/build.mjs panel/dist
+$ agent-auditor registry build reports/ --output panel/dist/registry.json
+```
+
+Open `panel/dist/index.html` from any static server (`fetch` needs http, not `file://`), or use
+the file picker on the page to load another registry. `node --test panel/test/` runs its tests.
+The panel is not deployed anywhere yet.
 
 ## What it checks
 

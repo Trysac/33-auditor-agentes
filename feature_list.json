@@ -241,6 +241,66 @@
         "Check README sandbox examples run as written in PowerShell"
       ],
       "passes": true
+    },
+    {
+      "id": "F021",
+      "category": "functional",
+      "description": "S5 T1: badge module, message, colors, deterministic SVG, endpoint JSON, escaping",
+      "spec_ref": "SPEC.md#G1",
+      "verification_cmd": "python scripts/test-compact.py",
+      "steps": [
+        "Run make ci",
+        "Check badge-92-a.svg golden matches byte for byte"
+      ],
+      "passes": true
+    },
+    {
+      "id": "F022",
+      "category": "functional",
+      "description": "S5 T2: CLI badge from paths or an attack report, exit codes 0/2/3",
+      "spec_ref": "SPEC.md#G5",
+      "verification_cmd": "python scripts/test-compact.py",
+      "steps": [
+        "Run make ci",
+        "Check badge --help lists every flag"
+      ],
+      "passes": true
+    },
+    {
+      "id": "F023",
+      "category": "functional",
+      "description": "S5 T3: registry module and CLI registry build, golden registry.json",
+      "spec_ref": "SPEC.md#G7",
+      "verification_cmd": "python scripts/test-compact.py",
+      "steps": [
+        "Run make ci",
+        "Check registry build fixtures/registry matches the golden"
+      ],
+      "passes": true
+    },
+    {
+      "id": "F024",
+      "category": "functional",
+      "description": "S5 T4: static TypeScript panel, CSP, textContent only, node tests",
+      "spec_ref": "SPEC.md#G9",
+      "verification_cmd": "python scripts/test-compact.py",
+      "steps": [
+        "Run node --test panel/test/",
+        "Check node panel/build.mjs writes dist"
+      ],
+      "passes": true
+    },
+    {
+      "id": "F025",
+      "category": "functional",
+      "description": "S5 T5: README badge/registry/panel section, CHANGELOG and version 0.5.0",
+      "spec_ref": "SPEC.md#G14",
+      "verification_cmd": "python scripts/test-compact.py",
+      "steps": [
+        "Run make ci",
+        "Check README badge JSON example runs as written"
+      ],
+      "passes": true
     }
   ]
 }

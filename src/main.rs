@@ -1,8 +1,9 @@
 //! `agent-auditor` command line.
 
+use agent_auditor::badge::{self, Badge};
 use agent_auditor::model::Level;
 use agent_auditor::policy::{self, Decision, PolicySet, Request, Response};
-use agent_auditor::{attack, output, rules, sandbox, sarif, scan};
+use agent_auditor::{attack, output, registry, rules, sandbox, sarif, scan};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -17,6 +18,8 @@ Usage:
   agent-auditor policy eval <POLICY> --request <FILE> [--format json|text]
   agent-auditor sandbox [OPTIONS] -- <COMMAND> [ARGS]...
   agent-auditor sandbox [OPTIONS] --config <FILE> --server <NAME>
+  agent-auditor badge [OPTIONS] <PATH>... | --report <FILE>
+  agent-auditor registry build <DIR> [--output <FILE>]
   agent-auditor --help | --version
 
 Commands:
@@ -25,6 +28,9 @@ Commands:
   rules   List the rule catalog
   policy  Check a Cedar-subset policy file or evaluate requests against it
   sandbox Run one MCP server or command under a Windows Job Object sandbox
+  badge   Render the trust score as an SVG badge or a shields.io endpoint JSON
+  registry
+          Index a folder of attack and sandbox reports for the static panel
 
 Run 'agent-auditor <command> --help' for options.
 
@@ -125,6 +131,45 @@ denial, 2 usage error, 3 cannot start the command or read input (also: no backen
 on this platform).
 ";
 
+const BADGE_USAGE: &str = "\
+Render the attack trust score as a flat SVG badge or a shields.io endpoint JSON.
+
+Usage:
+  agent-auditor badge [OPTIONS] <PATH>...
+  agent-auditor badge [OPTIONS] --report <FILE>
+
+Options:
+  --report <FILE>        Read an agent-auditor.attack.v1 JSON report instead of scanning
+                         (the grade is recomputed from its score)
+  --format <svg|json>    Output format [default: svg]
+  --label <TEXT>         Left-hand text, 1-40 characters [default: agent audit]
+  --policy <FILE>        Cedar-subset policy for the scan (paths only; enables AT08)
+  --output <FILE>        Write the badge to FILE instead of stdout
+  -h, --help             Print this help
+
+Colors: A #4c1, B #97ca00, C #dfb317, D #fe7d37, F #e05d44.
+
+Exit codes: 0 badge written (whatever the score), 2 usage error,
+3 cannot read input, invalid policy or invalid report.
+";
+
+const REGISTRY_USAGE: &str = "\
+Index the attack and sandbox JSON reports in one folder for the static panel.
+
+Usage:
+  agent-auditor registry build <DIR> [--output <FILE>]
+
+Reads the *.json files directly in DIR (not recursive) in file-name order.
+Files with another schema are listed under 'skipped'.
+
+Options:
+  --output <FILE>   Write the registry to FILE instead of stdout
+  -h, --help        Print this help
+
+Exit codes: 0 ok, 2 usage error, 3 cannot read DIR, invalid JSON or a report
+missing a required field.
+";
+
 const RULES_USAGE: &str = "\
 List the rule catalog.
 
@@ -170,6 +215,8 @@ fn run(args: &[String]) -> Result<u8, Fail> {
         "rules" => rules_cmd(&args[1..]),
         "policy" => policy_cmd(&args[1..]),
         "sandbox" => sandbox_cmd(&args[1..]),
+        "badge" => badge_cmd(&args[1..]),
+        "registry" => registry_cmd(&args[1..]),
         other => Err(Fail::Usage(format!("unknown command '{other}'"))),
     }
 }
@@ -413,6 +460,136 @@ fn sandbox_cmd(args: &[String]) -> Result<u8, Fail> {
         None => print!("{rendered}"),
     }
     Ok(u8::from(!report.passed()))
+}
+
+fn write_out(out_file: Option<&str>, rendered: &str) -> Result<(), Fail> {
+    match out_file {
+        Some(f) => {
+            std::fs::write(f, rendered).map_err(|e| Fail::Input(format!("cannot write {f}: {e}")))
+        }
+        None => {
+            print!("{rendered}");
+            Ok(())
+        }
+    }
+}
+
+fn badge_cmd(args: &[String]) -> Result<u8, Fail> {
+    let mut format = "svg";
+    let mut label = badge::DEFAULT_LABEL;
+    let mut out_file: Option<&str> = None;
+    let mut policy_file: Option<&str> = None;
+    let mut report_file: Option<&str> = None;
+    let mut paths = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                print!("{BADGE_USAGE}");
+                return Ok(0);
+            }
+            "--format" => {
+                format = value(args, &mut i, "--format")?;
+                if !matches!(format, "svg" | "json") {
+                    return Err(Fail::Usage(format!("unknown format '{format}'")));
+                }
+            }
+            "--label" => {
+                label = value(args, &mut i, "--label")?;
+                let n = label.chars().count();
+                if n == 0 || n > badge::MAX_LABEL {
+                    return Err(Fail::Usage(format!(
+                        "--label must be 1-{} characters, got {n}",
+                        badge::MAX_LABEL
+                    )));
+                }
+            }
+            "--report" => report_file = Some(value(args, &mut i, "--report")?),
+            "--policy" => policy_file = Some(value(args, &mut i, "--policy")?),
+            "--output" => out_file = Some(value(args, &mut i, "--output")?),
+            "--" => {
+                paths.extend(args[i + 1..].iter().map(PathBuf::from));
+                break;
+            }
+            flag if flag.starts_with('-') && flag.len() > 1 => {
+                return Err(Fail::Usage(format!("unknown option '{flag}'")));
+            }
+            path => paths.push(PathBuf::from(path)),
+        }
+        i += 1;
+    }
+    let (score, grade) = match (report_file, paths.is_empty()) {
+        (Some(_), false) => {
+            return Err(Fail::Usage("use either --report or paths, not both".into()));
+        }
+        (Some(_), true) if policy_file.is_some() => {
+            return Err(Fail::Usage(
+                "--policy applies to paths, not --report".into(),
+            ));
+        }
+        (Some(f), true) => {
+            let b = badge::from_attack_json(&read_file(f)?)
+                .map_err(|e| Fail::Input(format!("{f}: {e}")))?;
+            (b.score, b.grade)
+        }
+        (None, true) => {
+            return Err(Fail::Usage("badge needs paths or --report <FILE>".into()));
+        }
+        (None, false) => {
+            let report = match policy_file {
+                Some(f) => scan::scan_paths_with_policy(&paths, &load_policy(f)?),
+                None => scan::scan_paths(&paths),
+            }
+            .map_err(|e| Fail::Input(e.to_string()))?;
+            let r = attack::run(&report, policy_file.is_some());
+            (r.score, attack::grade(r.score))
+        }
+    };
+    let b = Badge::new(label, score, grade);
+    let rendered = if format == "json" {
+        b.to_endpoint_json()
+    } else {
+        b.to_svg()
+    };
+    write_out(out_file, &rendered)?;
+    Ok(0)
+}
+
+fn registry_cmd(args: &[String]) -> Result<u8, Fail> {
+    let Some(sub) = args.first() else {
+        return Err(Fail::Usage("registry needs a command: build".into()));
+    };
+    match sub.as_str() {
+        "-h" | "--help" => {
+            print!("{REGISTRY_USAGE}");
+            return Ok(0);
+        }
+        "build" => {}
+        other => return Err(Fail::Usage(format!("unknown registry command '{other}'"))),
+    }
+    let args = &args[1..];
+    let mut dir: Option<&str> = None;
+    let mut out_file: Option<&str> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                print!("{REGISTRY_USAGE}");
+                return Ok(0);
+            }
+            "--output" => out_file = Some(value(args, &mut i, "--output")?),
+            flag if flag.starts_with('-') && flag.len() > 1 => {
+                return Err(Fail::Usage(format!("unknown option '{flag}'")));
+            }
+            d if dir.is_none() => dir = Some(d),
+            other => return Err(Fail::Usage(format!("unexpected argument '{other}'"))),
+        }
+        i += 1;
+    }
+    let dir = dir.ok_or_else(|| Fail::Usage("registry build needs a directory".into()))?;
+    let reg = registry::build(std::path::Path::new(dir)).map_err(|e| Fail::Input(e.to_string()))?;
+    write_out(out_file, &reg.to_json())?;
+    Ok(0)
 }
 
 fn rules_cmd(args: &[String]) -> Result<u8, Fail> {

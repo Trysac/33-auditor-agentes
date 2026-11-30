@@ -11,3 +11,4 @@ CLAUDE.local.md
 .tools/
 /target/
 evidence/tmp/
+/panel/dist/
