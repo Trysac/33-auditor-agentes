@@ -85,7 +85,15 @@ fn eval_single_request_json() {
     assert_eq!(v["reasons"][0], "write-inside-repo");
 
     let allow = t.write("in.json", REQ_IN).to_string_lossy().into_owned();
-    let o = run(&["policy", "eval", &p, "--request", &allow, "--format", "json"]);
+    let o = run(&[
+        "policy",
+        "eval",
+        &p,
+        "--request",
+        &allow,
+        "--format",
+        "json",
+    ]);
     assert_eq!(o.status.code(), Some(0));
     let v: Value = serde_json::from_str(&stdout(&o)).unwrap();
     assert_eq!(v["decision"], "allow");
@@ -124,7 +132,10 @@ fn eval_text_lists_errors_and_default_deny() {
     let o = run(&["policy", "eval", &p, "--request", &r, "--format", "text"]);
     assert_eq!(o.status.code(), Some(1));
     let out = stdout(&o);
-    assert!(out.starts_with("deny: no permit\n  error: needs-x: "), "{out}");
+    assert!(
+        out.starts_with("deny: no permit\n  error: needs-x: "),
+        "{out}"
+    );
 }
 
 #[test]
@@ -138,19 +149,35 @@ fn policy_usage_and_input_errors() {
     assert_eq!(run(&["policy", "eval", &p]).status.code(), Some(2));
     let r = t.write("in.json", REQ_IN).to_string_lossy().into_owned();
     assert_eq!(
-        run(&["policy", "eval", &p, "--request", &r, "--format", "xml"]).status.code(),
+        run(&["policy", "eval", &p, "--request", &r, "--format", "xml"])
+            .status
+            .code(),
         Some(2)
     );
-    let missing = t.path().join("missing.cedar").to_string_lossy().into_owned();
+    let missing = t
+        .path()
+        .join("missing.cedar")
+        .to_string_lossy()
+        .into_owned();
     assert_eq!(run(&["policy", "check", &missing]).status.code(), Some(3));
-    let bad = t.write("bad.cedar", "permit (").to_string_lossy().into_owned();
+    let bad = t
+        .write("bad.cedar", "permit (")
+        .to_string_lossy()
+        .into_owned();
     assert_eq!(
-        run(&["policy", "eval", &bad, "--request", &r]).status.code(),
+        run(&["policy", "eval", &bad, "--request", &r])
+            .status
+            .code(),
         Some(3)
     );
-    let bad_req = t.write("bad.json", "{\"principal\": 1}").to_string_lossy().into_owned();
+    let bad_req = t
+        .write("bad.json", "{\"principal\": 1}")
+        .to_string_lossy()
+        .into_owned();
     assert_eq!(
-        run(&["policy", "eval", &p, "--request", &bad_req]).status.code(),
+        run(&["policy", "eval", &p, "--request", &bad_req])
+            .status
+            .code(),
         Some(3)
     );
 }
@@ -209,9 +236,15 @@ fn scan_policy_flags_denied_servers_and_tools() {
     let found = aa011(&o);
     assert_eq!(found.len(), 2, "{found:?}");
     assert_eq!((found[0].0.as_str(), found[0].1), (".mcp.json", 3));
-    assert!(found[0].2.contains("'shell'") && found[0].2.contains("no-shell"), "{found:?}");
+    assert!(
+        found[0].2.contains("'shell'") && found[0].2.contains("no-shell"),
+        "{found:?}"
+    );
     assert_eq!((found[1].0.as_str(), found[1].1), ("tools.json", 4));
-    assert!(found[1].2.contains("'delete_file'") && found[1].2.contains("no permit"), "{found:?}");
+    assert!(
+        found[1].2.contains("'delete_file'") && found[1].2.contains("no permit"),
+        "{found:?}"
+    );
 
     let without = run(&["scan", "--format", "json", &dir]);
     assert!(aa011(&without).is_empty());
@@ -222,10 +255,19 @@ fn scan_policy_errors() {
     let t = TempTree::new("cli-scan-policy-err");
     t.write("proj/.mcp.json", MCP);
     let dir = t.path().join("proj").to_string_lossy().into_owned();
-    let bad = t.write("bad.cedar", "forbid (").to_string_lossy().into_owned();
-    assert_eq!(run(&["scan", "--policy", &bad, &dir]).status.code(), Some(3));
+    let bad = t
+        .write("bad.cedar", "forbid (")
+        .to_string_lossy()
+        .into_owned();
+    assert_eq!(
+        run(&["scan", "--policy", &bad, &dir]).status.code(),
+        Some(3)
+    );
     let missing = t.path().join("none.cedar").to_string_lossy().into_owned();
-    assert_eq!(run(&["scan", "--policy", &missing, &dir]).status.code(), Some(3));
+    assert_eq!(
+        run(&["scan", "--policy", &missing, &dir]).status.code(),
+        Some(3)
+    );
     assert_eq!(run(&["scan", &dir, "--policy"]).status.code(), Some(2));
     assert!(stdout(&run(&["scan", "--help"])).contains("--policy"));
 }

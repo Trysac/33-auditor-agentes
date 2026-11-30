@@ -133,7 +133,11 @@ fn request_json_is_validated() {
     let ok = json!({"principal": "U::\"a\"", "action": "Action::\"x\"", "resource": "R::\"r\""});
     assert!(Request::from_json(&ok).is_ok());
     let missing = json!({"action": "Action::\"x\"", "resource": "R::\"r\""});
-    assert!(Request::from_json(&missing).unwrap_err().contains("principal"));
+    assert!(
+        Request::from_json(&missing)
+            .unwrap_err()
+            .contains("principal")
+    );
     let bad_uid = json!({"principal": "U", "action": "Action::\"x\"", "resource": "R::\"r\""});
     assert!(Request::from_json(&bad_uid).is_err());
     let bad_context = json!({
