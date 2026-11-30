@@ -24,6 +24,7 @@
 - CLI `agent-auditor scan --policy <POLICY> ...` → adds AA011 findings; S1 output is unchanged when `--policy` is absent.
 - Exit 2 usage error; exit 3 a file cannot be read, or a policy / request file is malformed (for `eval` and `scan --policy`).
 - Library `agent_auditor::policy::{parse(&str) -> Result<PolicySet, Vec<PolicyError>>, PolicySet::authorize(&Request) -> Response, Request::from_json(&Value) -> Result<Request, String>}`.
+- Library `agent_auditor::scan::scan_paths_with_policy(&[PathBuf], &PolicySet)` (amended in GREEN: the CLI needs it; RED commits stayed local because the pre-push hook runs `make ci`).
 - `PolicyError { line, col, message }`; `Response { decision: Allow|Deny, reasons: Vec<String>, errors: Vec<String> }` (JSON: `{"decision":"allow","reasons":[..],"errors":[..]}`).
 
 ## Policy language (Cedar 4 syntax subset)

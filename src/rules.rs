@@ -1,4 +1,4 @@
-//! Rule catalog (AA000-AA010).
+//! Rule catalog (AA000-AA011).
 
 use crate::model::Level;
 use serde::Serialize;
@@ -19,6 +19,7 @@ impl Rule {
             "AA003" | "AA009" => "9.0",
             "AA001" | "AA008" | "AA010" => "8.5",
             "AA002" | "AA005" => "7.5",
+            "AA011" => "7.0",
             "AA004" | "AA006" => "5.5",
             "AA000" => "3.0",
             _ => "2.0",
@@ -92,6 +93,12 @@ const CATALOG: &[Rule] = &[
         name: "agent-instructions-injection",
         level: Level::Error,
         description: "An agent instruction file (AGENTS.md, CLAUDE.md, .cursorrules, ...) contains prompt-injection markers, including inside HTML comments.",
+    },
+    Rule {
+        id: "AA011",
+        name: "policy-violation",
+        level: Level::Error,
+        description: "An MCP server or tool in a scanned config is denied by the policy given with --policy: a forbid matched, or no permit did.",
     },
 ];
 

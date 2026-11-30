@@ -2,8 +2,10 @@
 
 use crate::detect;
 use crate::model::{Finding, Report};
+use crate::policy::{Decision, PolicySet, Request, Uid, Val};
 use crate::rules;
 use serde_json::{Map, Value};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
 use std::io;
@@ -59,6 +61,15 @@ impl std::error::Error for ScanError {}
 
 /// Scans files and directories; paths in findings are relative to each given root.
 pub fn scan_paths(paths: &[PathBuf]) -> Result<Report, ScanError> {
+    scan(paths, None)
+}
+
+/// Like [`scan_paths`], and also reports each MCP server or tool the policy denies (AA011).
+pub fn scan_paths_with_policy(paths: &[PathBuf], policy: &PolicySet) -> Result<Report, ScanError> {
+    scan(paths, Some(policy))
+}
+
+fn scan(paths: &[PathBuf], policy: Option<&PolicySet>) -> Result<Report, ScanError> {
     let mut files_scanned = 0;
     let mut findings = Vec::new();
     for root in paths {
@@ -85,7 +96,7 @@ pub fn scan_paths(paths: &[PathBuf]) -> Result<Report, ScanError> {
                 }
                 Err(_) => continue,
             };
-            let (counted, mut found) = analyze(&rel, &String::from_utf8_lossy(&bytes));
+            let (counted, mut found) = analyze(&rel, &String::from_utf8_lossy(&bytes), policy);
             files_scanned += usize::from(counted);
             findings.append(&mut found);
         }
@@ -124,7 +135,7 @@ fn walk(dir: &Path, root: &Path, out: &mut Vec<(String, PathBuf)>) -> io::Result
 
 /// Scans one file's text as if it lived at `path` (relative, `/` separated).
 pub fn scan_text(path: &str, text: &str) -> Vec<Finding> {
-    analyze(path, text).1
+    analyze(path, text, None).1
 }
 
 /// Whether `path` would be visited by the walker as a K1-K4 candidate.
@@ -154,10 +165,11 @@ fn file_name(path: &str) -> &str {
 }
 
 /// `(counts as scanned, findings)` for one file.
-fn analyze(path: &str, text: &str) -> (bool, Vec<Finding>) {
+fn analyze(path: &str, text: &str, policy: Option<&PolicySet>) -> (bool, Vec<Finding>) {
     let name = file_name(path);
     let mut out = Out {
         path,
+        policy,
         findings: Vec::new(),
     };
     let lines: Vec<&str> = text.lines().collect();
@@ -228,6 +240,7 @@ fn analyze(path: &str, text: &str) -> (bool, Vec<Finding>) {
 
 struct Out<'a> {
     path: &'a str,
+    policy: Option<&'a PolicySet>,
     findings: Vec<Finding>,
 }
 
@@ -311,6 +324,7 @@ fn server_map(v: &Value) -> Option<&Map<String, Value>> {
 
 fn server_rules(name: &str, server: &Value, src: &Src, out: &mut Out) {
     let at = src.string(1, name).unwrap_or(1);
+    policy_rule("server", name, server_entity(name, server), at, out);
     let command = server.get("command").and_then(Value::as_str).unwrap_or("");
     let args: Vec<&str> = server
         .get("args")
@@ -498,6 +512,7 @@ fn tool_rules(tool: &Value, src: &Src, out: &mut Out) {
         .get("description")
         .and_then(Value::as_str)
         .unwrap_or("");
+    policy_rule("tool", name, tool_entity(name, tool), at, out);
 
     let mut texts = vec![
         ("name".to_string(), name),
@@ -756,6 +771,89 @@ fn strip_trailing_commas(s: &str) -> String {
         out.push(if trailing { ' ' } else { ch });
     }
     out
+}
+
+// ---- AA011 policy (S2)
+
+/// The policy request for one scanned server or tool: `Client::"<file>"` acts on the entity.
+fn policy_rule(
+    kind: &str,
+    name: &str,
+    (resource, attrs): (Uid, BTreeMap<String, Val>),
+    at: usize,
+    out: &mut Out,
+) {
+    let Some(policy) = out.policy else {
+        return;
+    };
+    let action = if kind == "server" {
+        "run_server"
+    } else {
+        "expose_tool"
+    };
+    let mut context = BTreeMap::new();
+    context.insert("file".to_string(), Val::Str(out.path.to_string()));
+    let mut req = Request::new(
+        Uid::new("Client", out.path),
+        Uid::new("Action", action),
+        resource.clone(),
+        context,
+    );
+    req.add_entity(resource, attrs);
+    let resp = policy.authorize(&req);
+    if resp.decision == Decision::Deny {
+        let why = if resp.reasons.is_empty() {
+            "no permit".to_string()
+        } else {
+            format!("forbid: {}", resp.reasons.join(", "))
+        };
+        out.push(
+            "AA011",
+            at,
+            format!("policy denies {kind} '{name}' ({why})"),
+        );
+    }
+}
+
+fn server_entity(name: &str, server: &Value) -> (Uid, BTreeMap<String, Val>) {
+    let text = |k: &str| server.get(k).and_then(Value::as_str).unwrap_or("");
+    let args = server
+        .get("args")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>())
+        .unwrap_or_default();
+    let env_keys = server
+        .get("env")
+        .and_then(Value::as_object)
+        .map(|m| m.keys().map(String::as_str).collect::<Vec<_>>())
+        .unwrap_or_default();
+    let url = if text("url").is_empty() {
+        text("serverUrl")
+    } else {
+        text("url")
+    };
+    let mut attrs = BTreeMap::new();
+    attrs.insert("command".to_string(), Val::Str(text("command").to_string()));
+    attrs.insert("args".to_string(), Val::str_set(args));
+    attrs.insert("url".to_string(), Val::Str(url.to_string()));
+    attrs.insert("env_keys".to_string(), Val::str_set(env_keys));
+    (Uid::new("Server", name), attrs)
+}
+
+fn tool_entity(name: &str, tool: &Value) -> (Uid, BTreeMap<String, Val>) {
+    let description = tool
+        .get("description")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let params = schema_of(tool)
+        .and_then(|s| s.get("properties"))
+        .and_then(Value::as_object)
+        .map(|m| m.keys().map(String::as_str).collect::<Vec<_>>())
+        .unwrap_or_default();
+    let mut attrs = BTreeMap::new();
+    attrs.insert("description".to_string(), Val::Str(description.to_string()));
+    attrs.insert("params".to_string(), Val::str_set(params));
+    (Uid::new("Tool", name), attrs)
 }
 
 #[cfg(test)]
