@@ -19,3 +19,15 @@
 - K18 (Cedar evaluator) is not built, so S2 implements a Cedar 4 syntax subset in-crate (ADR 0006).
 - Memory was at 87 % at S2 start, so the reference `cedar` CLI was not compiled as an oracle; conformance expectations are hand-written from the Cedar docs. Cross-check with the reference CLI is a follow-up.
 - S1 phase lines had an end before start (estimated times); corrected to commit timestamps.
+
+## 2026-11-30 — S6 hardening and 1.0.0
+- Pre-1.0 reviews: architecture and code BLOCK, security PASS → S6 (H1-H14) before release.
+- `scan` no longer drops files silently: over 1 MiB, unreadable and too deep (> 64) go to
+  `skipped` in every output, with a stderr warning and exit 1.
+- Schema ids on scan, rules and policy eval JSON; ADR 0010: SemVer covers the CLI and JSON/SARIF
+  outputs, not the Rust library API.
+- Breaking before 1.0: `rules --format json` is an object; `policy check` diagnostics on stderr.
+- The session subagent cap (12) blocked diff-reviewer and test-runner for the S6 review; review
+  and `make ci` ran inline instead.
+- Weekly usage: 35 % at open, 39 % at close (desktop app meter).
+- 1.0.0 tagged `v1.0.0`; GitHub release, crates.io and panel deploy wait for Miguel.

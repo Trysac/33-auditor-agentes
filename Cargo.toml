@@ -1,10 +1,10 @@
 [package]
 name = "agent-auditor"
-version = "0.5.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
-description = "Security auditor for AI agents and MCP servers: static scan, policy engine, attack tests, Docker-free sandbox, SARIF output"
+description = "Security auditor for AI agents and MCP servers: static scan, policy engine, attack tests, Docker-free resource-limit sandbox (not an isolation boundary), SARIF output"
 repository = "https://github.com/Trysac/33-auditor-agentes"
 readme = "README.md"
 keywords = ["mcp", "security", "sarif", "ai-agents", "audit"]

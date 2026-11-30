@@ -3,7 +3,7 @@
 Security auditor for AI agents and MCP servers: static scan of manifests and agent configs, policy
 engine, attack tests and a Docker-free sandbox, with SARIF output and a trust badge.
 
-> Status: stages S1 (static scanner), S2 (policy engine) and S3 (attack probes and trust score) implemented; S4-S5 under construction. See [SPEC.md](SPEC.md).
+> Status: 1.0.0. Stages S1-S6 implemented (static scanner, policy engine, attack probes and trust score, Windows sandbox, badge, registry and panel, hardening). See [SPEC.md](SPEC.md) and [Compatibility](#compatibility).
 
 ## Usage
 
@@ -24,7 +24,7 @@ agent-auditor --help | --version
 ```
 
 `scan` walks each path (directories recursively, never following symlinks, skipping `.git`,
-`node_modules`, `target`, `.venv` and similar, and files over 1 MiB). It checks MCP client configs
+`node_modules`, `target`, `.venv` and similar). It checks MCP client configs
 (`mcpServers` / `servers`), MCP tool manifests (`tools`), Claude Code settings (`permissions`,
 `hooks`, JSONC accepted) and agent instruction files (AGENTS.md, CLAUDE.md, GEMINI.md,
 .cursorrules, `*.mdc`, copilot-instructions.md). Other files are ignored.
@@ -39,12 +39,34 @@ agent-auditor --help | --version
 Report data goes to stdout (or `--output`); diagnostics go to stderr. Secrets are never printed:
 only the first 4 characters followed by `…`.
 
+A candidate file over 1 MiB, an unreadable file or directory below the root, and a directory
+nested more than 64 levels deep are not scanned. None is dropped silently: each one is listed in
+`skipped` (`{"file", "reason"}`, reason `too_large`, `unreadable` or `too_deep`) in the JSON
+output, as a SARIF `toolExecutionNotifications` warning, as `, K skipped` at the end of the text
+summary, and as `warning: skipped <file>: <reason>` on stderr. A skipped file makes the scan
+fail (exit 1) unless `--fail-on none`; `attack` exits 1 too.
+
+```json
+{
+  "schema": "agent-auditor.scan.v1",
+  "tool_version": "1.0.0",
+  "files_scanned": 1,
+  "findings": [],
+  "skipped": [{ "file": "docs/AGENTS.md", "reason": "too_large" }]
+}
+```
+
+`rules --format json` prints `{"schema": "agent-auditor.rules.v1", "tool_version", "rules": [...]}`.
+
+A flag value that starts with `--` is a usage error (exit 2), so `--output --format` never
+creates a file named `--format`.
+
 ### Exit codes
 
 | Code | Meaning |
 |---|---|
-| 0 | No finding at or above `--fail-on` |
-| 1 | At least one finding at or above `--fail-on` |
+| 0 | No finding at or above `--fail-on` and no skipped file |
+| 1 | At least one finding at or above `--fail-on`, or a skipped file (unless `--fail-on none`) |
 | 2 | Usage error (unknown command, flag or value) |
 | 3 | A path does not exist or cannot be read, or the `--policy` file is invalid |
 
@@ -86,7 +108,7 @@ functions.
 | Code | `policy check` | `policy eval` |
 |---|---|---|
 | 0 | Policy file is valid | Every request is allowed |
-| 1 | Policy errors, printed as `file:line:col: error: message` | At least one request is denied |
+| 1 | Policy errors, printed on stderr as `file:line:col: error: message` | At least one request is denied |
 | 2 | Usage error | Usage error |
 | 3 | File cannot be read | File cannot be read, or the policy or request is invalid |
 
@@ -96,6 +118,9 @@ A request is `{"principal", "action", "resource", "context"?, "entities"?}`; uid
 `Server::"<name>"` with attributes `command`, `args`, `url`, `env_keys`) and per MCP tool
 (`Action::"expose_tool"`, resource `Tool::"<name>"` with `description`, `params`); the principal is
 `Client::"<file>"` and `context.file` is the file. Each denial is an AA011 finding.
+
+Each `policy eval` JSON response starts with `"schema": "agent-auditor.policy-eval.v1"`; a
+request array gives an array of responses.
 
 ```console
 $ target/debug/agent-auditor policy check examples/policies/repo-guard.cedar
@@ -230,7 +255,8 @@ What the sandbox does:
   as `Server::"<name>"`, `Action::"spawn_process"`, `Process::"<image>"` (attributes `image`, the
   lower-case file name, and `path`); a deny kills the tree (`policy-violation`).
 
-What it does not isolate (read before trusting it):
+The sandbox limits resources only; it is not an isolation boundary. What it does not isolate
+(read before trusting it):
 
 - No filesystem isolation: the command runs as your user and can read and write what you can.
   The temp working directory only changes where relative paths land.
@@ -373,6 +399,15 @@ The panel is not deployed anywhere yet.
 | AA011 | MCP server or tool denied by the `--policy` file | error |
 | AA012 | MCP tool asking for the system prompt or conversation (prompt-leak channel) | error |
 | AA013 | MCP server package one or two edits from a known reference package (typosquat) | warning |
+
+## Compatibility
+
+From 1.0.0 (ADR 0010), SemVer covers the commands, flags, defaults and exit codes in `--help` and
+this README; the JSON outputs by schema id (`agent-auditor.scan.v1`, `rules.v1`,
+`policy-eval.v1`, `attack.v1`, `sandbox.v1`, `registry.v1`), the shields.io endpoint JSON and the
+SARIF 2.1.0 output; and the Cedar-subset policy language. A `v1` schema only gains fields.
+Text output is for humans and may change in a minor release. The Rust library API
+(`agent_auditor::*`) is not covered and may change in any minor release.
 
 ## Development
 

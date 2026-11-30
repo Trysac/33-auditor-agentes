@@ -9,6 +9,9 @@ use std::path::Path;
 /// JSON schema id of [`Registry::to_json`].
 pub const SCHEMA: &str = "agent-auditor.registry.v1";
 
+/// Report files larger than this are refused (1 MiB, the scan file cap).
+pub const MAX_REPORT_BYTES: u64 = crate::scan::MAX_FILE_BYTES;
+
 /// Report kind of an entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -92,6 +95,14 @@ pub fn build(dir: &Path) -> Result<Registry, RegistryError> {
 
     let mut reg = Registry::default();
     for (name, path) in files {
+        let len = std::fs::metadata(&path)
+            .map_err(|e| RegistryError(format!("cannot read {name}: {e}")))?
+            .len();
+        if len > MAX_REPORT_BYTES {
+            return Err(RegistryError(format!(
+                "{name}: {len} bytes, over the {MAX_REPORT_BYTES}-byte limit for a report"
+            )));
+        }
         let text = std::fs::read_to_string(&path)
             .map_err(|e| RegistryError(format!("cannot read {name}: {e}")))?;
         let v: Value = serde_json::from_str(&text)

@@ -132,8 +132,8 @@ fn rules_command_lists_catalog() {
     let o = run(&["rules", "--format", "json"]);
     assert_eq!(o.status.code(), Some(0));
     let v: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
-    assert_eq!(v.as_array().unwrap().len(), 14);
-    assert_eq!(v[1]["id"], "AA001");
+    assert_eq!(v["rules"].as_array().unwrap().len(), 14);
+    assert_eq!(v["rules"][1]["id"], "AA001");
     let o = run(&["rules"]);
     assert!(stdout(&o).contains("AA010"));
 }

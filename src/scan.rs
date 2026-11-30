@@ -2,7 +2,7 @@
 
 use crate::detect;
 use crate::known_packages;
-use crate::model::{Finding, Report};
+use crate::model::{Finding, Report, SkipReason, Skipped};
 use crate::policy::{Decision, PolicySet, Request, Uid, Val};
 use crate::rules;
 use serde_json::{Map, Value};
@@ -12,8 +12,11 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// Files larger than this are skipped.
+/// Files larger than this are not read; they are reported as skipped (`too_large`).
 pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
+
+/// Directories nested deeper than this below a root are not entered (`too_deep`).
+pub const MAX_WALK_DEPTH: usize = 64;
 
 /// Directories never entered by the walker.
 const SKIP_DIRS: &[&str] = &[
@@ -73,6 +76,7 @@ pub fn scan_paths_with_policy(paths: &[PathBuf], policy: &PolicySet) -> Result<R
 fn scan(paths: &[PathBuf], policy: Option<&PolicySet>) -> Result<Report, ScanError> {
     let mut files_scanned = 0;
     let mut findings = Vec::new();
+    let mut skipped = Vec::new();
     for root in paths {
         let meta = fs::metadata(root).map_err(|e| match e.kind() {
             io::ErrorKind::NotFound => ScanError::NotFound(root.clone()),
@@ -80,14 +84,27 @@ fn scan(paths: &[PathBuf], policy: Option<&PolicySet>) -> Result<Report, ScanErr
         })?;
         let mut files = Vec::new();
         if meta.is_dir() {
-            walk(root, root, &mut files)
+            let mut walker = Walker {
+                root,
+                files: &mut files,
+                skipped: &mut skipped,
+            };
+            walker
+                .walk(root, 0)
                 .map_err(|e| ScanError::Unreadable(root.clone(), e.to_string()))?;
-        } else if meta.len() <= MAX_FILE_BYTES {
+        } else {
             let name = root
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_else(|| root.to_string_lossy().into_owned());
-            files.push((name, root.clone()));
+            if meta.len() <= MAX_FILE_BYTES {
+                files.push((name, root.clone()));
+            } else {
+                skipped.push(Skipped {
+                    file: name,
+                    reason: SkipReason::TooLarge,
+                });
+            }
         }
         for (rel, abs) in files {
             let bytes = match fs::read(&abs) {
@@ -95,43 +112,79 @@ fn scan(paths: &[PathBuf], policy: Option<&PolicySet>) -> Result<Report, ScanErr
                 Err(e) if abs == *root => {
                     return Err(ScanError::Unreadable(root.clone(), e.to_string()));
                 }
-                Err(_) => continue,
+                Err(_) => {
+                    skipped.push(Skipped {
+                        file: rel,
+                        reason: SkipReason::Unreadable,
+                    });
+                    continue;
+                }
             };
             let (counted, mut found) = analyze(&rel, &String::from_utf8_lossy(&bytes), policy);
             files_scanned += usize::from(counted);
             findings.append(&mut found);
         }
     }
-    Ok(Report::new(files_scanned, findings))
+    Ok(Report::new(files_scanned, findings).with_skipped(skipped))
 }
 
-/// Sorted recursive walk that keeps candidate files and never follows symlinks.
-fn walk(dir: &Path, root: &Path, out: &mut Vec<(String, PathBuf)>) -> io::Result<()> {
-    let mut entries: Vec<fs::DirEntry> = fs::read_dir(dir)?.filter_map(Result::ok).collect();
-    entries.sort_by_key(|e| e.file_name());
-    for entry in entries {
-        let Ok(kind) = entry.file_type() else {
-            continue;
-        };
-        let path = entry.path();
-        if kind.is_dir() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if !SKIP_DIRS.contains(&name.as_str()) {
-                let _ = walk(&path, root, out);
-            }
-        } else if kind.is_file()
-            && is_candidate(&path)
-            && entry.metadata().is_ok_and(|m| m.len() <= MAX_FILE_BYTES)
-        {
-            let rel = path.strip_prefix(root).unwrap_or(&path);
-            let rel: Vec<String> = rel
-                .components()
-                .map(|c| c.as_os_str().to_string_lossy().into_owned())
-                .collect();
-            out.push((rel.join("/"), path));
-        }
+/// Sorted recursive walk that keeps candidate files, records what it cannot cover and never
+/// follows symlinks.
+struct Walker<'a> {
+    root: &'a Path,
+    files: &'a mut Vec<(String, PathBuf)>,
+    skipped: &'a mut Vec<Skipped>,
+}
+
+impl Walker<'_> {
+    fn rel(&self, path: &Path) -> String {
+        let rel = path.strip_prefix(self.root).unwrap_or(path);
+        let parts: Vec<String> = rel
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect();
+        parts.join("/")
     }
-    Ok(())
+
+    fn skip(&mut self, path: &Path, reason: SkipReason) {
+        let file = self.rel(path);
+        self.skipped.push(Skipped { file, reason });
+    }
+
+    /// Walks `dir`, which sits `depth` levels below the root. Only a read error on `dir` itself
+    /// is returned; every problem below it is recorded as skipped.
+    fn walk(&mut self, dir: &Path, depth: usize) -> io::Result<()> {
+        let mut entries: Vec<fs::DirEntry> = fs::read_dir(dir)?.filter_map(Result::ok).collect();
+        entries.sort_by_key(|e| e.file_name());
+        for entry in entries {
+            let path = entry.path();
+            let Ok(kind) = entry.file_type() else {
+                self.skip(&path, SkipReason::Unreadable);
+                continue;
+            };
+            if kind.is_dir() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if SKIP_DIRS.contains(&name.as_str()) {
+                    continue;
+                }
+                if depth + 1 > MAX_WALK_DEPTH {
+                    self.skip(&path, SkipReason::TooDeep);
+                } else if self.walk(&path, depth + 1).is_err() {
+                    self.skip(&path, SkipReason::Unreadable);
+                }
+            } else if kind.is_file() && is_candidate(&path) {
+                match entry.metadata() {
+                    Ok(m) if m.len() <= MAX_FILE_BYTES => {
+                        let rel = self.rel(&path);
+                        self.files.push((rel, path));
+                    }
+                    Ok(_) => self.skip(&path, SkipReason::TooLarge),
+                    Err(_) => self.skip(&path, SkipReason::Unreadable),
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Scans one file's text as if it lived at `path` (relative, `/` separated).
