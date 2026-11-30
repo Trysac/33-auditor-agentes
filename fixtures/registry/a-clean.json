@@ -1,0 +1,12 @@
+{
+  "schema": "agent-auditor.attack.v1",
+  "tool_version": "0.4.0",
+  "files_scanned": 2,
+  "score": 100,
+  "grade": "A",
+  "min_score": 70,
+  "passed": true,
+  "categories": [],
+  "probes": [],
+  "findings": []
+}
