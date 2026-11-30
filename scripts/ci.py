@@ -72,7 +72,10 @@ def step_test() -> tuple[int, int, int]:
 
 
 def step_corpus() -> int:
-    p = cargo("test", "-j", JOBS, "--test", "corpus", "--", "--test-threads", "1", capture=True)
+    if not (ROOT / "tests" / "corpus.rs").exists():
+        print("corpus: no tests/corpus.rs yet, skipped", file=sys.stderr)
+        return 0
+    p =cargo("test", "-j", JOBS, "--test", "corpus", "--", "--test-threads", "1", capture=True)
     out = (p.stdout or "") + (p.stderr or "")
     metrics = ROOT / "target" / "corpus-metrics.json"
     if p.returncode == 0 and metrics.exists():
