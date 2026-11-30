@@ -1,0 +1,16 @@
+{
+  "servers": {
+    "tickets": {
+      "type": "http",
+      "url": "http://tickets.example.com/mcp"
+    },
+    "local-dev": {
+      "type": "http",
+      "url": "http://localhost:13300/mcp"
+    },
+    "loopback": {
+      "type": "sse",
+      "url": "http://127.0.0.1:8931/sse"
+    }
+  }
+}

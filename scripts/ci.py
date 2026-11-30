@@ -58,7 +58,7 @@ def test_counts(out: str) -> tuple[int, int]:
 
 
 def step_test() -> tuple[int, int, int]:
-    p = cargo("test", "-j", JOBS, "--all-targets", "--", "--test-threads", JOBS, capture=True)
+    p = cargo("test", "-j", JOBS, "--all-targets", "--no-fail-fast", "--", "--test-threads", JOBS, capture=True)
     out = (p.stdout or "") + (p.stderr or "")
     log = ROOT / ".claude" / "tmp" / "last-test.log"
     log.parent.mkdir(parents=True, exist_ok=True)

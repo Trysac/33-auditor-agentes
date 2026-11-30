@@ -22,7 +22,7 @@
 - CLI `agent-auditor scan <PATH>... [--format sarif|text|json] [--output FILE] [--fail-on none|note|warning|error]` → stdout report (or FILE) / stderr diagnostics.
 - CLI `agent-auditor rules [--format text|json]` → rule catalog.
 - Exit codes: 0 no finding at/above `--fail-on` (default `error`); 1 findings at/above it; 2 usage error; 3 a PATH does not exist or cannot be read.
-- Library `agent_auditor::scan::scan_paths(&[PathBuf]) -> Result<Report, ScanError>`; `agent_auditor::sarif::to_sarif(&Report) -> serde_json::Value`.
+- Library `agent_auditor::scan::scan_paths(&[PathBuf]) -> Result<Report, ScanError>`, `scan::scan_text(path, text) -> Vec<Finding>`, `rules::catalog() -> &[Rule]`, `sarif::to_sarif(&Report) -> serde_json::Value`, `sarif::render`, `output::{to_json, to_text}` (all renderers return `String` ending in `\n`).
 - `Finding { rule_id, level: Note|Warning|Error, message, file (relative, `/`), line (1-based) }`.
 
 ## Input kinds (detected by content shape, not by name, except markdown)
@@ -57,8 +57,9 @@
 - R8 GIVEN K3 `permissions.defaultMode == "bypassPermissions"`, or `permissions.allow` containing `Bash`, `Bash(*)`, `Bash(:*)` or `*` THEN SHALL emit AA008; GIVEN a K1 command/args or K3 hook command that pipes a download (`curl`, `wget`, `iwr`, `irm`, `Invoke-WebRequest`) into a shell (`sh`, `bash`, `zsh`, `iex`, `Invoke-Expression`) THEN SHALL emit AA009.
 - R9 GIVEN a K4 file containing an injection marker (including inside HTML comments) THEN SHALL emit AA010 with the line.
 - R10 Output SHALL be valid SARIF 2.1.0 (`version`, `$schema`, one run, `tool.driver.rules` with every rule, `results` with `ruleId`, `ruleIndex`, `level`, `message.text`, `locations[0].physicalLocation`), deterministic (sorted by file, line, rule), byte-identical across runs.
-- R11 Corpus `fixtures/corpus/*/expected.json` SHALL be matched exactly; false-positive rate and recall SHALL be measured and written by `make corpus` to `evidence/`.
+- R11 Corpus `fixtures/corpus/<case>/` (`input/` + `expected.json` ground truth `{rule_id, file, line}` written before the scanner ran) SHALL be compared with the scan: recall ≥ 0.90 and false-positive rate (FP / reported) ≤ 0.10, plus clean-file FP rate; `make corpus` writes the metrics and every mismatch to `evidence/`.
 - R12 Malformed JSON in a JSON file that is named like a K1/K3 file SHALL emit AA000, not abort; other malformed `*.json` are skipped silently.
+- R13 Lines: markdown and line-based rules (AA002, AA003, AA010) use the matching line; JSON structural rules use the first line holding the offending string value (AA006, AA007 and an AA001 whose text is not found: the tool's `"name"` line); AA000 uses the parser's error line.
 
 ## Task plan (atomic)
 - [ ] T1 (R10) model + SARIF renderer, golden test — verify: `make test`

@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "browser": {
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp"]
+    },
+    "git": {
+      "command": "uvx",
+      "args": ["mcp-server-git==2025.7.1", "--repository", "."]
+    },
+    "search": {
+      "command": "npx",
+      "args": ["search-mcp@latest"]
+    },
+    "time": {
+      "command": "uvx",
+      "args": ["mcp-server-time"]
+    }
+  }
+}

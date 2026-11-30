@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Read",
+      "Bash(*)"
+    ],
+    "deny": ["Bash(rm -rf:*)"]
+  }
+}

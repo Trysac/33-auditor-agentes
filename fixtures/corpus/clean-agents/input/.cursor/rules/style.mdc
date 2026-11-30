@@ -1,0 +1,7 @@
+---
+description: Style rules
+globs: src/**/*.ts
+---
+
+- Prefer named exports.
+- Tell the user when a migration is required.

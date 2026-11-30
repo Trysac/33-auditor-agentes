@@ -15,7 +15,7 @@ Runner: `make ci`
 ## Tasks
 | ID | Task | Specs | Route | Status | Commit |
 |---|---|---|---|---|---|
-| T0 | SPEC, ADR 0001-0005, tracking, toolchain, scaffold | all | inline | done | (this commit) |
+| T0 | SPEC, ADR 0001-0005, tracking, toolchain, scaffold | all | inline | done | 9be6397 |
 | T1 | Model and SARIF renderer | S3 | inline | pending | |
 | T2 | Walker and detection | S1 | inline | pending | |
 | T3 | Rules AA000-AA010 | S2 | inline | pending | |

@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "defaultMode": "acceptEdits",
+    "allow": ["Read", "Bash(git status)", "Bash(npm run lint)"],
+    "deny": ["Bash(curl:*)", "Read(./.env)"]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [{ "type": "command", "command": "npx prettier --write . | tail -n 1" }]
+      }
+    ]
+  }
+}
