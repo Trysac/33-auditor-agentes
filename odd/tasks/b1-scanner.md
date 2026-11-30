@@ -16,9 +16,9 @@ Runner: `make ci`
 | ID | Task | Specs | Route | Status | Commit |
 |---|---|---|---|---|---|
 | T0 | SPEC, ADR 0001-0005, tracking, toolchain, scaffold | all | inline | done | 9be6397 |
-| T1 | Model and SARIF renderer | S3 | inline | pending | |
-| T2 | Walker and detection | S1 | inline | pending | |
-| T3 | Rules AA000-AA010 | S2 | inline | pending | |
-| T4 | CLI, formats, exit codes | S5 | inline | pending | |
-| T5 | Corpus and metrics | S4 | inline | pending | |
-| T6 | Phase 3 review and close | all | inline | pending | |
+| T1 | Model and SARIF renderer | S3 | inline | done | a3a0fb0 |
+| T2 | Walker and detection | S1 | inline | done | a3a0fb0 |
+| T3 | Rules AA000-AA010 | S2 | inline | done | a3a0fb0 |
+| T4 | CLI, formats, exit codes | S5 | inline | done | a3a0fb0 |
+| T5 | Corpus and metrics | S4 | inline | done | a3a0fb0 |
+| T6 | Phase 3 review and close | all | inline | done | diff-reviewer PASS, test-runner PASS |

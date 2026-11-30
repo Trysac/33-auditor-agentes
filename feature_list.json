@@ -9,7 +9,7 @@
       "spec_ref": "SPEC.md#R10",
       "verification_cmd": "python scripts/test-compact.py",
       "steps": ["Render a fixed report to SARIF", "Compare byte-for-byte with tests/golden/basic.sarif"],
-      "passes": false
+      "passes": true
     },
     {
       "id": "F002",
@@ -18,7 +18,7 @@
       "spec_ref": "SPEC.md#R1",
       "verification_cmd": "python scripts/test-compact.py",
       "steps": ["Scan a temp tree with excluded dirs and big files", "Check visited files, relative paths and AA000"],
-      "passes": false
+      "passes": true
     },
     {
       "id": "F003",
@@ -27,7 +27,7 @@
       "spec_ref": "SPEC.md#R2",
       "verification_cmd": "python scripts/test-compact.py",
       "steps": ["Run each rule on a positive and a negative input", "Check no output contains a full secret"],
-      "passes": false
+      "passes": true
     },
     {
       "id": "F004",
@@ -36,7 +36,7 @@
       "spec_ref": "SPEC.md#interface-contracts",
       "verification_cmd": "python scripts/test-compact.py",
       "steps": ["Run the built binary for each exit code", "Check stdout is data and stderr diagnostics"],
-      "passes": false
+      "passes": true
     },
     {
       "id": "F005",
@@ -45,7 +45,7 @@
       "spec_ref": "SPEC.md#R11",
       "verification_cmd": "make corpus",
       "steps": ["Scan every fixtures/corpus case", "Compare with expected.json and write corpus-metrics.json"],
-      "passes": false
+      "passes": true
     }
   ]
 }
