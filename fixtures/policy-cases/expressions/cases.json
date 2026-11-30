@@ -1,0 +1,370 @@
+{
+  "entities": [],
+  "requests": [
+    {
+      "name": "gt in range",
+      "principal": "User::\"u\"",
+      "action": "Action::\"gt\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "n": 5
+      },
+      "decision": "allow",
+      "reasons": [
+        "gt"
+      ],
+      "errors": []
+    },
+    {
+      "name": "gt lower bound excluded",
+      "principal": "User::\"u\"",
+      "action": "Action::\"gt\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "n": 3
+      },
+      "decision": "deny",
+      "reasons": [],
+      "errors": []
+    },
+    {
+      "name": "le upper bound",
+      "principal": "User::\"u\"",
+      "action": "Action::\"gt\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "n": 11
+      },
+      "decision": "deny",
+      "reasons": [],
+      "errors": []
+    },
+    {
+      "name": "compare string is a type error",
+      "principal": "User::\"u\"",
+      "action": "Action::\"gt\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "n": "5"
+      },
+      "decision": "deny",
+      "reasons": [],
+      "errors": [
+        "gt"
+      ]
+    },
+    {
+      "name": "contains hit",
+      "principal": "User::\"u\"",
+      "action": "Action::\"contains\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "tags": [
+          "a",
+          "b"
+        ]
+      },
+      "decision": "allow",
+      "reasons": [
+        "contains"
+      ],
+      "errors": []
+    },
+    {
+      "name": "contains miss",
+      "principal": "User::\"u\"",
+      "action": "Action::\"contains\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "tags": [
+          "b"
+        ]
+      },
+      "decision": "deny",
+      "reasons": [],
+      "errors": []
+    },
+    {
+      "name": "containsAll hit",
+      "principal": "User::\"u\"",
+      "action": "Action::\"all\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "tags": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "decision": "allow",
+      "reasons": [
+        "all"
+      ],
+      "errors": []
+    },
+    {
+      "name": "containsAll miss",
+      "principal": "User::\"u\"",
+      "action": "Action::\"all\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "tags": [
+          "a"
+        ]
+      },
+      "decision": "deny",
+      "reasons": [],
+      "errors": []
+    },
+    {
+      "name": "unless false allows",
+      "principal": "User::\"u\"",
+      "action": "Action::\"any\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "tags": [
+          "a"
+        ]
+      },
+      "decision": "allow",
+      "reasons": [
+        "any"
+      ],
+      "errors": []
+    },
+    {
+      "name": "unless true blocks",
+      "principal": "User::\"u\"",
+      "action": "Action::\"any\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "tags": [
+          "x"
+        ]
+      },
+      "decision": "deny",
+      "reasons": [],
+      "errors": []
+    },
+    {
+      "name": "missing attribute is an error",
+      "principal": "User::\"u\"",
+      "action": "Action::\"any\"",
+      "resource": "Res::\"r\"",
+      "context": {},
+      "decision": "deny",
+      "reasons": [],
+      "errors": [
+        "any"
+      ]
+    },
+    {
+      "name": "like wildcard and literal star",
+      "principal": "User::\"u\"",
+      "action": "Action::\"like\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "s": "agent*"
+      },
+      "decision": "allow",
+      "reasons": [
+        "like"
+      ],
+      "errors": []
+    },
+    {
+      "name": "like wildcard matches empty",
+      "principal": "User::\"u\"",
+      "action": "Action::\"like\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "s": "agnt*"
+      },
+      "decision": "allow",
+      "reasons": [
+        "like"
+      ],
+      "errors": []
+    },
+    {
+      "name": "like needs the literal star",
+      "principal": "User::\"u\"",
+      "action": "Action::\"like\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "s": "agent"
+      },
+      "decision": "deny",
+      "reasons": [],
+      "errors": []
+    },
+    {
+      "name": "if then branch",
+      "principal": "User::\"u\"",
+      "action": "Action::\"if\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "flag": true,
+        "n": 1
+      },
+      "decision": "allow",
+      "reasons": [
+        "if"
+      ],
+      "errors": []
+    },
+    {
+      "name": "if else branch false",
+      "principal": "User::\"u\"",
+      "action": "Action::\"if\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "flag": false,
+        "n": 1
+      },
+      "decision": "deny",
+      "reasons": [],
+      "errors": []
+    },
+    {
+      "name": "if else branch true",
+      "principal": "User::\"u\"",
+      "action": "Action::\"if\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "flag": false,
+        "n": 2
+      },
+      "decision": "allow",
+      "reasons": [
+        "if"
+      ],
+      "errors": []
+    },
+    {
+      "name": "equality across types is false",
+      "principal": "User::\"u\"",
+      "action": "Action::\"eqtypes\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "n": 5
+      },
+      "decision": "allow",
+      "reasons": [
+        "eqtypes"
+      ],
+      "errors": []
+    },
+    {
+      "name": "negation positive",
+      "principal": "User::\"u\"",
+      "action": "Action::\"neg\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "n": 3
+      },
+      "decision": "allow",
+      "reasons": [
+        "neg"
+      ],
+      "errors": []
+    },
+    {
+      "name": "negation negative",
+      "principal": "User::\"u\"",
+      "action": "Action::\"neg\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "n": -3
+      },
+      "decision": "deny",
+      "reasons": [],
+      "errors": []
+    },
+    {
+      "name": "negation overflow is an error",
+      "principal": "User::\"u\"",
+      "action": "Action::\"neg\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "n": -9223372036854775808
+      },
+      "decision": "deny",
+      "reasons": [],
+      "errors": [
+        "neg"
+      ]
+    },
+    {
+      "name": "record index hit",
+      "principal": "User::\"u\"",
+      "action": "Action::\"rec\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "meta": {
+          "level": 3
+        }
+      },
+      "decision": "allow",
+      "reasons": [
+        "rec"
+      ],
+      "errors": []
+    },
+    {
+      "name": "record index miss",
+      "principal": "User::\"u\"",
+      "action": "Action::\"rec\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "meta": {
+          "level": 1
+        }
+      },
+      "decision": "deny",
+      "reasons": [],
+      "errors": []
+    },
+    {
+      "name": "has false short-circuits",
+      "principal": "User::\"u\"",
+      "action": "Action::\"rec\"",
+      "resource": "Res::\"r\"",
+      "context": {},
+      "decision": "deny",
+      "reasons": [],
+      "errors": []
+    },
+    {
+      "name": "set equality ignores order",
+      "principal": "User::\"u\"",
+      "action": "Action::\"seteq\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "set": [
+          "x",
+          "y"
+        ]
+      },
+      "decision": "allow",
+      "reasons": [
+        "seteq"
+      ],
+      "errors": []
+    },
+    {
+      "name": "set equality differs",
+      "principal": "User::\"u\"",
+      "action": "Action::\"seteq\"",
+      "resource": "Res::\"r\"",
+      "context": {
+        "set": [
+          "x"
+        ]
+      },
+      "decision": "deny",
+      "reasons": [],
+      "errors": []
+    }
+  ]
+}
