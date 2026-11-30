@@ -69,7 +69,7 @@ fn check_invalid_policy_prints_diagnostics() {
         .into_owned();
     let o = run(&["policy", "check", &p]);
     assert_eq!(o.status.code(), Some(1));
-    let out = stdout(&o);
+    let out = String::from_utf8_lossy(&o.stderr).into_owned();
     assert!(out.contains(":2:21: error: "), "{out}");
     assert!(out.starts_with(&p), "{out}");
 }
