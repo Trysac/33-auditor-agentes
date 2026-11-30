@@ -309,7 +309,7 @@ fn instruction_rules(lines: &[&str], out: &mut Out) {
 
 // ---- K1 MCP client config
 
-fn server_map(v: &Value) -> Option<&Map<String, Value>> {
+pub(crate) fn server_map(v: &Value) -> Option<&Map<String, Value>> {
     let map = v
         .get("mcpServers")
         .or_else(|| v.get("servers"))
@@ -809,7 +809,7 @@ fn hook_commands<'a>(v: &'a Value, out: &mut Vec<&'a str>) {
 }
 
 /// JSONC to JSON with the same line layout: comments and trailing commas become spaces.
-fn strip_jsonc(s: &str) -> String {
+pub(crate) fn strip_jsonc(s: &str) -> String {
     let c: Vec<char> = s.chars().collect();
     let mut out = String::with_capacity(s.len());
     let mut in_str = false;

@@ -4,6 +4,28 @@ All notable changes to this project are documented here (Keep a Changelog, SemVe
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-30
+
+### Added
+
+- S4 Docker-free sandbox (ADR 0008), Windows Job Object backend:
+  `agent-auditor sandbox [OPTIONS] -- <COMMAND> [ARGS]...` or
+  `agent-auditor sandbox [OPTIONS] --config <FILE> --server <NAME>` runs one MCP server or command
+  with job memory, CPU-time, process-count and wall-clock limits, UI restrictions, a scrubbed
+  environment, a throwaway working directory, stdin from a file and capped stdout/stderr; the
+  whole tree is killed at the end. `--policy` decides launch (`run_server`) and every later
+  process (`spawn_process`). Exit 0 pass, 1 fail, 2 usage, 3 cannot start. JSON schema
+  `agent-auditor.sandbox.v1`.
+- Library API: `sandbox::{run, spec_from_config, Spec, Limits, SandboxReport, Outcome, Usage,
+  Violation, SandboxError, BACKEND, SCHEMA}`.
+- `examples/sandbox_probe.rs`, a child program for the sandbox tests.
+
+### Changed
+
+- Golden file `tests/golden/basic.sarif`: tool version 0.4.0 only; results and rules unchanged.
+- Non-Windows builds compile `sandbox`, which returns `SandboxError::Unsupported` (exit 3) until
+  the Linux backend (ADR 0008, decision D1) ships.
+
 ## [0.3.0] - 2026-11-30
 
 ### Added

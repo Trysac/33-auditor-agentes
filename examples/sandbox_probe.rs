@@ -78,7 +78,12 @@ fn main() {
             std::fs::write(arg(&args, 2), "late").expect("write file");
         }
         "tree-sleep" => {
-            me().args(["write-after", "3", arg(&args, 1)])
+            #[allow(
+                clippy::zombie_processes,
+                reason = "the grandchild must outlive this process; the sandbox kills the tree"
+            )]
+            let _grandchild = me()
+                .args(["write-after", "3", arg(&args, 1)])
                 .spawn()
                 .expect("spawn grandchild");
             std::thread::sleep(Duration::from_secs(30));
