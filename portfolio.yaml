@@ -1,0 +1,36 @@
+schemaVersion: 1
+id: auditor-agentes
+title: Auditor de agentes y MCP
+tagline: Security auditor for AI agents and MCP servers, with SARIF output and a trust badge
+type: developer-tool
+domains: [ai-security, supply-chain, devsecops]
+status: alpha
+period: { start: 2026-11-30, end: null }
+role: Principal engineer (solo)
+stack: [Rust, SARIF, TypeScript]
+links:
+  repo: https://github.com/Trysac/33-auditor-agentes
+  demo: https://auditor.josemiguelgomez.dev
+  video: null
+  caseStudy: null
+problem: >-
+  Agent configs and MCP tool descriptions grant shell access, carry hidden instructions and pull
+  unpinned packages, yet nobody reviews them like code before an agent runs them.
+outcomes:
+  - Static scan of MCP configs, tool manifests, Claude Code settings and agent instruction files.
+  - SARIF 2.1.0 output that code-scanning tools can ingest, deterministic byte for byte.
+evidence: [docs/development-report.md, evidence/]
+highlights:
+  - Detection by content shape with a measured false-positive rate on a synthetic corpus.
+visibility: public
+draft: true
+commercial:
+  audience: Teams adopting AI agents and MCP servers
+  model: open source (MIT)
+mesh:
+  provides: [agent-config-scan, mcp-manifest-scan, sarif-report, trust-badge]
+  consumes: [llm-call-meter]
+  keys: []
+  resources: []
+  tech: [rust, sarif, typescript]
+  related: ['35', '34']

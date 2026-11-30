@@ -8,3 +8,6 @@
 HANDOFF.md
 CLAUDE.local.md
 .claude/settings.local.json
+.tools/
+/target/
+evidence/tmp/

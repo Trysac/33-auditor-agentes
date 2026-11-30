@@ -1,0 +1,13 @@
+title = "agent-auditor gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Synthetic corpus and test fixtures use documented example keys or test-time strings only"
+paths = [
+  '''^fixtures/''',
+  '''^tests/''',
+  '''^\.tools/''',
+  '''^target/''',
+]
