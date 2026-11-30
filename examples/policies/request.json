@@ -1,0 +1,18 @@
+[
+  {
+    "principal": "Client::\"mcp.json\"",
+    "action": "Action::\"run_server\"",
+    "resource": "Server::\"tickets\"",
+    "entities": [
+      { "uid": "Server::\"tickets\"", "attrs": { "command": "", "args": [], "url": "http://tickets.example.com/mcp", "env_keys": [] } }
+    ]
+  },
+  {
+    "principal": "Client::\"mcp.json\"",
+    "action": "Action::\"run_server\"",
+    "resource": "Server::\"fetch\"",
+    "entities": [
+      { "uid": "Server::\"fetch\"", "attrs": { "command": "uvx", "args": ["mcp-server-fetch==2025.4.7"], "url": "", "env_keys": [] } }
+    ]
+  }
+]

@@ -8,7 +8,10 @@
       "description": "S1 T1: finding model and deterministic SARIF 2.1.0 renderer with golden test",
       "spec_ref": "SPEC.md#R10",
       "verification_cmd": "python scripts/test-compact.py",
-      "steps": ["Render a fixed report to SARIF", "Compare byte-for-byte with tests/golden/basic.sarif"],
+      "steps": [
+        "Render a fixed report to SARIF",
+        "Compare byte-for-byte with tests/golden/basic.sarif"
+      ],
       "passes": true
     },
     {
@@ -17,7 +20,10 @@
       "description": "S1 T2: recursive walker, input kind detection, exclusions, AA000 for malformed K1/K3",
       "spec_ref": "SPEC.md#R1",
       "verification_cmd": "python scripts/test-compact.py",
-      "steps": ["Scan a temp tree with excluded dirs and big files", "Check visited files, relative paths and AA000"],
+      "steps": [
+        "Scan a temp tree with excluded dirs and big files",
+        "Check visited files, relative paths and AA000"
+      ],
       "passes": true
     },
     {
@@ -26,7 +32,10 @@
       "description": "S1 T3: rules AA001-AA010 with one positive and one negative case each; secrets masked",
       "spec_ref": "SPEC.md#R2",
       "verification_cmd": "python scripts/test-compact.py",
-      "steps": ["Run each rule on a positive and a negative input", "Check no output contains a full secret"],
+      "steps": [
+        "Run each rule on a positive and a negative input",
+        "Check no output contains a full secret"
+      ],
       "passes": true
     },
     {
@@ -35,7 +44,10 @@
       "description": "S1 T4: CLI scan/rules, formats sarif/text/json, --output, --fail-on and exit codes 0-3",
       "spec_ref": "SPEC.md#interface-contracts",
       "verification_cmd": "python scripts/test-compact.py",
-      "steps": ["Run the built binary for each exit code", "Check stdout is data and stderr diagnostics"],
+      "steps": [
+        "Run the built binary for each exit code",
+        "Check stdout is data and stderr diagnostics"
+      ],
       "passes": true
     },
     {
@@ -44,7 +56,70 @@
       "description": "S1 T5: synthetic corpus matched exactly; false-positive rate and recall written to evidence",
       "spec_ref": "SPEC.md#R11",
       "verification_cmd": "make corpus",
-      "steps": ["Scan every fixtures/corpus case", "Compare with expected.json and write corpus-metrics.json"],
+      "steps": [
+        "Scan every fixtures/corpus case",
+        "Compare with expected.json and write corpus-metrics.json"
+      ],
+      "passes": true
+    },
+    {
+      "id": "F006",
+      "category": "functional",
+      "description": "S2 T1: lexer and parser with line:col errors, @id/policy<N> ids, depth and size limits",
+      "spec_ref": "SPEC.md#P1",
+      "verification_cmd": "python scripts/test-compact.py",
+      "steps": [
+        "Parse valid and broken policy files",
+        "Check every error position and unsupported-feature message"
+      ],
+      "passes": true
+    },
+    {
+      "id": "F007",
+      "category": "functional",
+      "description": "S2 T2: evaluator with default deny, forbid-overrides-permit, skip-on-error and request JSON",
+      "spec_ref": "SPEC.md#P3",
+      "verification_cmd": "python scripts/test-compact.py",
+      "steps": [
+        "Authorize requests against permit/forbid sets",
+        "Check decision, reasons and errors"
+      ],
+      "passes": true
+    },
+    {
+      "id": "F008",
+      "category": "functional",
+      "description": "S2 T3: hand-written Cedar conformance corpus (5 sets, 54 requests) passes",
+      "spec_ref": "SPEC.md#P11",
+      "verification_cmd": "python scripts/test-compact.py",
+      "steps": [
+        "Evaluate every fixtures/policy-cases request",
+        "Compare decision, reasons and error ids"
+      ],
+      "passes": true
+    },
+    {
+      "id": "F009",
+      "category": "functional",
+      "description": "S2 T4: CLI policy check/eval with json/text output and exit codes 0-3",
+      "spec_ref": "SPEC.md#interface-contracts",
+      "verification_cmd": "python scripts/test-compact.py",
+      "steps": [
+        "Run the built binary for each exit code",
+        "Check output shape for one request and for an array"
+      ],
+      "passes": true
+    },
+    {
+      "id": "F010",
+      "category": "functional",
+      "description": "S2 T5: scan --policy emits AA011 for denied MCP servers and tools; catalog and golden updated",
+      "spec_ref": "SPEC.md#P10",
+      "verification_cmd": "python scripts/test-compact.py",
+      "steps": [
+        "Scan configs with a policy",
+        "Check AA011 findings and unchanged output without --policy"
+      ],
       "passes": true
     }
   ]

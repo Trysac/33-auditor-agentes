@@ -1,0 +1,83 @@
+{
+  "entities": [],
+  "requests": [
+    {
+      "name": "or stops at true",
+      "principal": "Agent::\"a\"",
+      "action": "Action::\"run\"",
+      "resource": "Server::\"s\"",
+      "context": {
+        "admin": true,
+        "block": false
+      },
+      "decision": "allow",
+      "reasons": [
+        "p"
+      ],
+      "errors": []
+    },
+    {
+      "name": "or evaluates the right side",
+      "principal": "Agent::\"a\"",
+      "action": "Action::\"run\"",
+      "resource": "Server::\"s\"",
+      "context": {
+        "admin": false,
+        "block": false
+      },
+      "decision": "deny",
+      "reasons": [],
+      "errors": [
+        "p"
+      ]
+    },
+    {
+      "name": "forbid wins",
+      "principal": "Agent::\"a\"",
+      "action": "Action::\"run\"",
+      "resource": "Server::\"s\"",
+      "context": {
+        "admin": true,
+        "block": true
+      },
+      "decision": "deny",
+      "reasons": [
+        "f"
+      ],
+      "errors": []
+    },
+    {
+      "name": "erroring forbid is skipped",
+      "principal": "Agent::\"a\"",
+      "action": "Action::\"run\"",
+      "resource": "Server::\"s\"",
+      "context": {
+        "admin": true
+      },
+      "decision": "allow",
+      "reasons": [
+        "p"
+      ],
+      "errors": [
+        "f"
+      ]
+    },
+    {
+      "name": "both policies reported",
+      "principal": "Agent::\"a\"",
+      "action": "Action::\"run\"",
+      "resource": "Server::\"s\"",
+      "context": {
+        "admin": false,
+        "block": true
+      },
+      "decision": "deny",
+      "reasons": [
+        "f"
+      ],
+      "errors": [
+        "p"
+      ]
+    }
+  ]
+}

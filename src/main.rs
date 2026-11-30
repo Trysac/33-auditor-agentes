@@ -1,6 +1,7 @@
 //! `agent-auditor` command line.
 
 use agent_auditor::model::Level;
+use agent_auditor::policy::{self, Decision, PolicySet, Request, Response};
 use agent_auditor::{output, rules, sarif, scan};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -11,13 +12,16 @@ agent-auditor: security auditor for AI agent configs and MCP servers
 Usage:
   agent-auditor scan [OPTIONS] <PATH>...
   agent-auditor rules [--format text|json]
+  agent-auditor policy check <POLICY>
+  agent-auditor policy eval <POLICY> --request <FILE> [--format json|text]
   agent-auditor --help | --version
 
 Commands:
   scan    Scan files or directories for risky agent and MCP configuration
   rules   List the rule catalog
+  policy  Check a Cedar-subset policy file or evaluate requests against it
 
-Run 'agent-auditor scan --help' for scan options.
+Run 'agent-auditor scan --help' or 'agent-auditor policy --help' for options.
 
 Exit codes: 0 ok, 1 findings at or above --fail-on, 2 usage error, 3 cannot read input.
 ";
@@ -33,9 +37,31 @@ Options:
   --output <FILE>                    Write the report to FILE instead of stdout
   --fail-on <error|warning|note|none>
                                      Exit 1 when a finding has this level or higher [default: error]
+  --policy <FILE>                    Also evaluate each MCP server and tool against a
+                                     Cedar-subset policy; denials are AA011 findings
   -h, --help                         Print this help
 
 Exit codes: 0 ok, 1 findings at or above --fail-on, 2 usage error, 3 cannot read input.
+";
+
+const POLICY_USAGE: &str = "\
+Check a Cedar-subset policy file or evaluate authorization requests against it.
+
+Usage:
+  agent-auditor policy check <POLICY>
+  agent-auditor policy eval <POLICY> --request <FILE> [--format json|text]
+
+Commands:
+  check   Parse POLICY; print '<n> policies OK' or one 'file:line:col: error: ...' per error
+  eval    Decide each request in FILE (one JSON object, or an array of them)
+
+Options:
+  --request <FILE>        Request JSON: principal, action, resource, context, entities
+  --format <json|text>    Output format for eval [default: json]
+  -h, --help              Print this help
+
+Exit codes: 0 valid / every request allowed, 1 policy errors (check) or any deny (eval),
+2 usage error, 3 cannot read input or invalid policy/request (eval).
 ";
 
 const RULES_USAGE: &str = "\
@@ -80,6 +106,7 @@ fn run(args: &[String]) -> Result<u8, Fail> {
         }
         "scan" => scan_cmd(&args[1..]),
         "rules" => rules_cmd(&args[1..]),
+        "policy" => policy_cmd(&args[1..]),
         other => Err(Fail::Usage(format!("unknown command '{other}'"))),
     }
 }
@@ -95,6 +122,7 @@ fn scan_cmd(args: &[String]) -> Result<u8, Fail> {
     let mut format = "sarif";
     let mut out_file: Option<&str> = None;
     let mut fail_on = Some(Level::Error);
+    let mut policy_file: Option<&str> = None;
     let mut paths = Vec::new();
     let mut i = 0;
     while i < args.len() {
@@ -110,6 +138,7 @@ fn scan_cmd(args: &[String]) -> Result<u8, Fail> {
                 }
             }
             "--output" => out_file = Some(value(args, &mut i, "--output")?),
+            "--policy" => policy_file = Some(value(args, &mut i, "--policy")?),
             "--fail-on" => {
                 fail_on = match value(args, &mut i, "--fail-on")? {
                     "error" => Some(Level::Error),
@@ -133,7 +162,11 @@ fn scan_cmd(args: &[String]) -> Result<u8, Fail> {
     if paths.is_empty() {
         return Err(Fail::Usage("scan needs at least one path".into()));
     }
-    let report = scan::scan_paths(&paths).map_err(|e| Fail::Input(e.to_string()))?;
+    let report = match policy_file {
+        Some(f) => scan::scan_paths_with_policy(&paths, &load_policy(f)?),
+        None => scan::scan_paths(&paths),
+    }
+    .map_err(|e| Fail::Input(e.to_string()))?;
     let rendered = match format {
         "json" => output::to_json(&report),
         "text" => output::to_text(&report),
@@ -176,4 +209,135 @@ fn rules_cmd(args: &[String]) -> Result<u8, Fail> {
         }
     }
     Ok(0)
+}
+
+fn read_file(f: &str) -> Result<String, Fail> {
+    std::fs::read_to_string(f).map_err(|e| Fail::Input(format!("cannot read {f}: {e}")))
+}
+
+fn diagnostics(f: &str, errors: &[policy::PolicyError]) -> String {
+    errors.iter().map(|e| format!("{f}:{e}\n")).collect()
+}
+
+/// A policy that must be valid (eval, scan): errors are input errors (exit 3).
+fn load_policy(f: &str) -> Result<PolicySet, Fail> {
+    policy::parse(&read_file(f)?).map_err(|e| {
+        let d = diagnostics(f, &e);
+        Fail::Input(format!("invalid policy {f}\n{}", d.trim_end()))
+    })
+}
+
+fn policy_cmd(args: &[String]) -> Result<u8, Fail> {
+    let Some(sub) = args.first() else {
+        return Err(Fail::Usage("policy needs a command: check or eval".into()));
+    };
+    match sub.as_str() {
+        "-h" | "--help" => {
+            print!("{POLICY_USAGE}");
+            Ok(0)
+        }
+        "check" => policy_check(&args[1..]),
+        "eval" => policy_eval(&args[1..]),
+        other => Err(Fail::Usage(format!("unknown policy command '{other}'"))),
+    }
+}
+
+fn policy_check(args: &[String]) -> Result<u8, Fail> {
+    let file = match args {
+        [h] if h == "-h" || h == "--help" => {
+            print!("{POLICY_USAGE}");
+            return Ok(0);
+        }
+        [f] => f.as_str(),
+        [] => return Err(Fail::Usage("policy check needs a policy file".into())),
+        _ => return Err(Fail::Usage("policy check takes one policy file".into())),
+    };
+    match policy::parse(&read_file(file)?) {
+        Ok(set) => {
+            println!("{} policies OK", set.len());
+            Ok(0)
+        }
+        Err(errors) => {
+            print!("{}", diagnostics(file, &errors));
+            Ok(1)
+        }
+    }
+}
+
+fn policy_eval(args: &[String]) -> Result<u8, Fail> {
+    let mut file = None;
+    let mut request = None;
+    let mut format = "json";
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                print!("{POLICY_USAGE}");
+                return Ok(0);
+            }
+            "--request" => request = Some(value(args, &mut i, "--request")?),
+            "--format" => {
+                format = value(args, &mut i, "--format")?;
+                if !matches!(format, "json" | "text") {
+                    return Err(Fail::Usage(format!("unknown format '{format}'")));
+                }
+            }
+            flag if flag.starts_with('-') && flag.len() > 1 => {
+                return Err(Fail::Usage(format!("unknown option '{flag}'")));
+            }
+            f if file.is_none() => file = Some(f),
+            other => return Err(Fail::Usage(format!("unexpected argument '{other}'"))),
+        }
+        i += 1;
+    }
+    let file = file.ok_or_else(|| Fail::Usage("policy eval needs a policy file".into()))?;
+    let request =
+        request.ok_or_else(|| Fail::Usage("policy eval needs --request <FILE>".into()))?;
+    let set = load_policy(file)?;
+    let text = read_file(request)?;
+    let json: serde_json::Value = serde_json::from_str(&text)
+        .map_err(|e| Fail::Input(format!("{request}: not valid JSON: {e}")))?;
+    let (items, many) = match &json {
+        serde_json::Value::Array(list) => (list.iter().collect::<Vec<_>>(), true),
+        one => (vec![one], false),
+    };
+    let mut responses = Vec::new();
+    for (n, item) in items.into_iter().enumerate() {
+        let req = Request::from_json(item).map_err(|e| {
+            let at = if many {
+                format!("[{n}]")
+            } else {
+                String::new()
+            };
+            Fail::Input(format!("{request}{at}: {e}"))
+        })?;
+        responses.push(set.authorize(&req));
+    }
+    if format == "text" {
+        responses
+            .iter()
+            .for_each(|r| print!("{}", text_response(r)));
+    } else {
+        let s = if many {
+            serde_json::to_string_pretty(&responses)
+        } else {
+            serde_json::to_string_pretty(&responses[0])
+        };
+        println!("{}", s.expect("response serializes"));
+    }
+    Ok(u8::from(
+        responses.iter().any(|r| r.decision == Decision::Deny),
+    ))
+}
+
+fn text_response(r: &Response) -> String {
+    let mut s = match (r.decision, r.reasons.is_empty()) {
+        (Decision::Allow, _) => format!("allow: {}\n", r.reasons.join(", ")),
+        (Decision::Deny, true) => "deny: no permit\n".to_string(),
+        (Decision::Deny, false) => format!("deny: {}\n", r.reasons.join(", ")),
+    };
+    for e in &r.errors {
+        s.push_str(&format!("  error: {e}\n"));
+    }
+    s
 }

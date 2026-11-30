@@ -1,0 +1,25 @@
+{
+  "entities": [
+    {"uid": "User::\"ana\"", "attrs": {}, "parents": ["Team::\"backend\""]},
+    {"uid": "Team::\"backend\"", "attrs": {}, "parents": ["Team::\"eng\""]},
+    {"uid": "Team::\"eng\"", "attrs": {}, "parents": []},
+    {"uid": "User::\"luis\"", "attrs": {}, "parents": []},
+    {"uid": "User::\"cyc\"", "attrs": {}, "parents": ["Team::\"loop1\""]},
+    {"uid": "Team::\"loop1\"", "attrs": {}, "parents": ["Team::\"loop2\""]},
+    {"uid": "Team::\"loop2\"", "attrs": {}, "parents": ["Team::\"loop1\""]},
+    {"uid": "Doc::\"d1\"", "attrs": {}, "parents": ["Folder::\"docs\""]},
+    {"uid": "Doc::\"d2\"", "attrs": {}, "parents": ["Folder::\"private\""]},
+    {"uid": "Folder::\"private\"", "attrs": {}, "parents": ["Folder::\"docs\""]},
+    {"uid": "Folder::\"docs\"", "attrs": {}, "parents": []}
+  ],
+  "requests": [
+    {"name": "grandparent team", "principal": "User::\"ana\"", "action": "Action::\"read\"", "resource": "Doc::\"d1\"", "decision": "allow", "reasons": ["policy0"], "errors": []},
+    {"name": "second action in set", "principal": "User::\"ana\"", "action": "Action::\"list\"", "resource": "Doc::\"d1\"", "decision": "allow", "reasons": ["policy0"], "errors": []},
+    {"name": "action not in set", "principal": "User::\"ana\"", "action": "Action::\"write\"", "resource": "Doc::\"d1\"", "decision": "deny", "reasons": [], "errors": []},
+    {"name": "user outside team", "principal": "User::\"luis\"", "action": "Action::\"read\"", "resource": "Doc::\"d1\"", "decision": "deny", "reasons": [], "errors": []},
+    {"name": "private folder forbidden", "principal": "User::\"ana\"", "action": "Action::\"read\"", "resource": "Doc::\"d2\"", "decision": "deny", "reasons": ["policy1"], "errors": []},
+    {"name": "in holds for equal entity", "principal": "User::\"ana\"", "action": "Action::\"read\"", "resource": "Folder::\"docs\"", "decision": "allow", "reasons": ["policy0"], "errors": []},
+    {"name": "parent cycle terminates", "principal": "User::\"cyc\"", "action": "Action::\"read\"", "resource": "Doc::\"d1\"", "decision": "deny", "reasons": [], "errors": []},
+    {"name": "group itself as principal", "principal": "Team::\"eng\"", "action": "Action::\"read\"", "resource": "Doc::\"d1\"", "decision": "allow", "reasons": ["policy0"], "errors": []}
+  ]
+}

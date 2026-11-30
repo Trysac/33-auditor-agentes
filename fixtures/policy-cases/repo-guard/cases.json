@@ -1,0 +1,21 @@
+{
+  "entities": [
+    {"uid": "Agent::\"coder\"", "attrs": {"trusted": false}, "parents": ["Group::\"agents\""]},
+    {"uid": "Agent::\"ops\"", "attrs": {"trusted": true}, "parents": []},
+    {"uid": "Agent::\"bot\"", "attrs": {}, "parents": ["Group::\"agents\""]},
+    {"uid": "Group::\"agents\"", "attrs": {}, "parents": []},
+    {"uid": "File::\"in\"", "attrs": {"path": "/repo/src/main.rs"}, "parents": []},
+    {"uid": "File::\"out\"", "attrs": {"path": "/etc/passwd"}, "parents": []},
+    {"uid": "Host::\"x\"", "attrs": {}, "parents": []}
+  ],
+  "requests": [
+    {"name": "write inside repo", "principal": "Agent::\"coder\"", "action": "Action::\"write_file\"", "resource": "File::\"in\"", "decision": "allow", "reasons": ["baseline"], "errors": []},
+    {"name": "write outside repo", "principal": "Agent::\"coder\"", "action": "Action::\"write_file\"", "resource": "File::\"out\"", "decision": "deny", "reasons": ["write-inside-repo"], "errors": []},
+    {"name": "non-agent writes outside", "principal": "Agent::\"ops\"", "action": "Action::\"write_file\"", "resource": "File::\"out\"", "decision": "allow", "reasons": ["baseline"], "errors": []},
+    {"name": "read outside allowed", "principal": "Agent::\"coder\"", "action": "Action::\"read_file\"", "resource": "File::\"out\"", "decision": "allow", "reasons": ["baseline"], "errors": []},
+    {"name": "untrusted connect", "principal": "Agent::\"coder\"", "action": "Action::\"connect\"", "resource": "Host::\"x\"", "decision": "deny", "reasons": ["no-network-for-untrusted"], "errors": []},
+    {"name": "trusted connect", "principal": "Agent::\"ops\"", "action": "Action::\"connect\"", "resource": "Host::\"x\"", "decision": "allow", "reasons": ["baseline"], "errors": []},
+    {"name": "has false short-circuits", "principal": "Agent::\"bot\"", "action": "Action::\"connect\"", "resource": "Host::\"x\"", "decision": "allow", "reasons": ["baseline"], "errors": []},
+    {"name": "skip-on-error lets the write through", "principal": "Agent::\"bot\"", "action": "Action::\"write_file\"", "resource": "File::\"ghost\"", "decision": "allow", "reasons": ["baseline"], "errors": ["write-inside-repo"]}
+  ]
+}

@@ -13,3 +13,9 @@
   JSONC comment, and a clippy `collapsible_if`. `cargo fmt` reflowed the frozen test files;
   layout only, committed apart as `style(tests)` so the TDD lock stays auditable.
 - Corpus: 16 cases, recall 1.0, false-positive rate 0.0 → evidence/2026-11-30/corpus-metrics.json.
+
+## 2026-11-30 — S2 SPEC
+- S1 SPEC archived to docs/specs/s1-scanner.md; SPEC.md now holds S2 (P1-P12).
+- K18 (Cedar evaluator) is not built, so S2 implements a Cedar 4 syntax subset in-crate (ADR 0006).
+- Memory was at 87 % at S2 start, so the reference `cedar` CLI was not compiled as an oracle; conformance expectations are hand-written from the Cedar docs. Cross-check with the reference CLI is a follow-up.
+- S1 phase lines had an end before start (estimated times); corrected to commit timestamps.

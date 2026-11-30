@@ -308,9 +308,29 @@
               "shortDescription": {
                 "text": "agent-instructions-injection"
               }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "fullDescription": {
+                "text": "An MCP server or tool in a scanned config is denied by the policy given with --policy: a forbid matched, or no permit did."
+              },
+              "helpUri": "https://github.com/Trysac/33-auditor-agentes#rules",
+              "id": "AA011",
+              "name": "policy-violation",
+              "properties": {
+                "security-severity": "7.0",
+                "tags": [
+                  "security"
+                ]
+              },
+              "shortDescription": {
+                "text": "policy-violation"
+              }
             }
           ],
-          "version": "0.1.0"
+          "version": "0.2.0"
         }
       }
     }

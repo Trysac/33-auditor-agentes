@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {"uid": {"type": "File", "id": "a"}, "attrs": {"path": "/repo/a.txt"}, "parents": []},
+    {"uid": "File::\"env\"", "attrs": {"path": "/repo/.env"}, "parents": []}
+  ],
+  "requests": [
+    {"name": "read allowed", "principal": "Agent::\"coder\"", "action": "Action::\"read_file\"", "resource": "File::\"a\"", "decision": "allow", "reasons": ["allow-read"], "errors": []},
+    {"name": "forbid overrides permit", "principal": "Agent::\"coder\"", "action": "Action::\"read_file\"", "resource": "File::\"env\"", "decision": "deny", "reasons": ["deny-secrets"], "errors": []},
+    {"name": "default deny", "principal": "Agent::\"coder\"", "action": "Action::\"write_file\"", "resource": "File::\"a\"", "decision": "deny", "reasons": [], "errors": []},
+    {"name": "default id policy2", "principal": "Agent::\"admin\"", "action": "Action::\"write_file\"", "resource": "File::\"a\"", "decision": "allow", "reasons": ["policy2"], "errors": []},
+    {"name": "forbid beats admin", "principal": "Agent::\"admin\"", "action": "Action::\"write_file\"", "resource": "File::\"env\"", "decision": "deny", "reasons": ["deny-secrets"], "errors": []},
+    {"name": "missing entity skips forbid", "principal": "Agent::\"coder\"", "action": "Action::\"read_file\"", "resource": "File::\"ghost\"", "decision": "allow", "reasons": ["allow-read"], "errors": ["deny-secrets"]},
+    {"name": "two permits in file order", "principal": "Agent::\"admin\"", "action": "Action::\"read_file\"", "resource": {"type": "File", "id": "a"}, "decision": "allow", "reasons": ["allow-read", "policy2"], "errors": []}
+  ]
+}
