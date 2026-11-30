@@ -15,10 +15,10 @@ Runner: `make ci`
 ## Tasks
 | ID | Task | Specs | Route | Status | Commit |
 |---|---|---|---|---|---|
-| T0 | SPEC S5, ADR 0009, S4 spec archived | all | inline | done | pending |
-| T1 | Badge module | S1 | inline | pending | |
-| T2 | CLI badge | S2 | inline | pending | |
-| T3 | Registry module and CLI | S3 | inline | pending | |
-| T4 | Static TS panel and build | S4 | inline | pending | |
-| T5 | README, CHANGELOG 0.5.0 | S5 | inline | pending | |
-| T6 | Phase 3 review and close | all | inline | pending | |
+| T0 | SPEC S5, ADR 0009, S4 spec archived | all | inline | done | 20c92c2 |
+| T1 | Badge module | S1 | inline | done | bcc7810 (RED), 3dcb1d9 (GREEN) |
+| T2 | CLI badge | S2 | inline | done | bcc7810 (RED), 3dcb1d9 (GREEN) |
+| T3 | Registry module and CLI | S3 | inline | done | bcc7810 (RED), 3dcb1d9 (GREEN) |
+| T4 | Static TS panel and build | S4 | inline | done | bcc7810 (RED), 3dcb1d9 (GREEN) |
+| T5 | README, CHANGELOG 0.5.0 | S5 | inline | done | bcc7810 (RED), 3dcb1d9 (GREEN) |
+| T6 | Phase 3 review and close | all | inline | done | this commit |

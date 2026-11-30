@@ -47,11 +47,11 @@
 - G14 `--help`, README (badge, registry, panel sections) and CHANGELOG 0.5.0 SHALL match the binary; README examples run as written.
 
 ## Task plan (atomic)
-- [ ] T1 (G1-G4) badge module: message, colors, SVG, endpoint JSON, escaping — verify: `make test`
-- [ ] T2 (G5, G6) CLI `badge` from paths or an attack report, exit codes — verify: `make test`
-- [ ] T3 (G7, G8, G13) registry module and CLI `registry build`, fixtures, golden — verify: `make test`
-- [ ] T4 (G9-G12) panel: registry.ts, main.ts, index.html, build.mjs, node tests — verify: `make panel`
-- [ ] T5 (G14) README, CHANGELOG, version 0.5.0, help sync — verify: `make ci`
+- [x] T1 (G1-G4) badge module: message, colors, SVG, endpoint JSON, escaping — verify: `make test`
+- [x] T2 (G5, G6) CLI `badge` from paths or an attack report, exit codes — verify: `make test`
+- [x] T3 (G7, G8, G13) registry module and CLI `registry build`, fixtures, golden — verify: `make test`
+- [x] T4 (G9-G12) panel: registry.ts, main.ts, index.html, build.mjs, node tests — verify: `make panel`
+- [x] T5 (G14) README, CHANGELOG, version 0.5.0, help sync — verify: `make ci`
 
 ## Test plan
 - `tests/badge.rs`: message, colors per grade, escaping, golden `tests/golden/badge-92-a.svg`, endpoint JSON.
