@@ -5,6 +5,10 @@ engine, attack tests and a Docker-free sandbox, with SARIF output and a trust ba
 
 > Status: 1.0.0. Stages S1-S6 implemented (static scanner, policy engine, attack probes and trust score, Windows sandbox, badge, registry and panel, hardening). See [SPEC.md](SPEC.md) and [Compatibility](#compatibility).
 
+![agent-auditor scanning a sample MCP config and exiting with the --fail-on status](docs/assets/demo.gif)
+
+The GIF replays a real run of `scan` on `fixtures/corpus/unpinned-servers` (captured output, not edited).
+
 ## Usage
 
 Build with `python scripts/ci.py cargo build -j 2` (binary in `target/debug/agent-auditor`). Not
@@ -417,10 +421,7 @@ Text output is for humans and may change in a minor release. The Rust library AP
   adds pending CI run lines to `devlog/ci.jsonl` and runs gitleaks). A push leaves the tree clean.
 - `make ci` = format check, clippy with `-D warnings`, the test suite, corpus metrics, panel
   tests, the Python script tests (`tests/test_*.py`) and gitleaks. No GitHub Actions: every check runs locally.
-- Tracking: follow seguimiento-v2 (Trysac/00c-mirador/standard/seguimiento-v2.md). Keep
-  mirador.yaml, STATE.md and odd/tasks/*.md in that exact shape; update them in the same commit
-  that changes the state. Anything that needs Miguel is `needs-miguel`, never a note inside `done`.
-  No secrets or client data in these files (ADR 0005).
+- Maintainer tracking notes: see [docs/tracking.md](docs/tracking.md).
 - Public repo: no secrets, personal paths or real configs in commits, fixtures or logs.
 
 ## License
