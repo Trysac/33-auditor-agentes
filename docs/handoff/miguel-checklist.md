@@ -1,5 +1,14 @@
 # 1.0.0 handoff — Miguel checklist
 
+## Estado: CERRADO EN CÓDIGO (2026-12-16)
+
+## Falta (Miguel)
+- [ ] CI en Linux — ejecutar `make ci` en un Linux real (WSL Ubuntu o servidor) — la máquina principal es Windows y no hay Linux disponible para el agente
+- [ ] Backend de sandbox en Linux — ejecutar las pruebas del sandbox en Linux real (WSL Ubuntu o Docker con permisos) — el sandbox de Linux solo se puede probar en Linux
+- [ ] Publicar en crates.io y desplegar el panel — `cargo publish` con tu token y el despliegue del panel — credenciales y cuentas solo de Miguel
+- [ ] Visibilidad del repositorio — está PÚBLICO; decidir si se mantiene — decisión del propietario (no se cambió)
+- [ ] Revisión independiente (diff-reviewer) de `v1.0.0..v1.0.1` — lanzarla desde la sesión gestora y sustituir `docs/review/independent-review-2026-12-16.md` — los subagentes no pueden lanzar subagentes
+
 Release: tag `v1.0.0` on `main` (2026-11-30). Every check runs locally: `make ci`.
 
 Not done by the agent; each one needs your decision:

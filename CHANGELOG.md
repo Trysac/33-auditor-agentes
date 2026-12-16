@@ -4,6 +4,16 @@ All notable changes to this project are documented here (Keep a Changelog, SemVe
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-16
+
+### Security
+
+- `serde_json` 1.0.154 to 1.0.157 (RUSTSEC-2026-0649, -0650, -0659).
+
+### Changed
+
+- `portfolio.yaml` passes the hub validator (status `alpha` to `beta`, schema-conformant fields).
+
 ## [1.0.0] - 2026-11-30
 
 First stable release. From here SemVer covers the CLI, the exit codes and the JSON and SARIF

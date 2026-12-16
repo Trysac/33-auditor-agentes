@@ -421,8 +421,17 @@ Text output is for humans and may change in a minor release. The Rust library AP
   adds pending CI run lines to `devlog/ci.jsonl` and runs gitleaks). A push leaves the tree clean.
 - `make ci` = format check, clippy with `-D warnings`, the test suite, corpus metrics, panel
   tests, the Python script tests (`tests/test_*.py`) and gitleaks. No GitHub Actions: every check runs locally.
+- After a fresh clone, run `cargo build --examples` once: the Windows sandbox tests launch `target/debug/examples/sandbox_probe.exe` and do not build it.
 - Maintainer tracking notes: see [docs/tracking.md](docs/tracking.md).
 - Public repo: no secrets, personal paths or real configs in commits, fixtures or logs.
+
+## Cómo verificar
+
+| Claim | Figure | Command | Evidence |
+|---|---|---|---|
+| Whole local gate is green | 212 tests, 0 failed (2026-12-16) | `make ci` | `devlog/ci.jsonl` |
+| Dependencies have no known advisories | osv-scanner and trivy: 0 findings | `osv-scanner scan -L Cargo.lock` | `docs/security-notes.md` |
+| Detection corpus quality | recall >= 0.9, false positive rate <= 0.1 (gate) | `make corpus` | `evidence/2026-12-16/corpus-metrics.json` |
 
 ## License
 

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="520" height="204" viewBox="0 0 520 204" role="img" aria-label="Tests at block close">
-<rect width="520" height="204" fill="#fff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="230" viewBox="0 0 520 230" role="img" aria-label="Tests at block close">
+<rect width="520" height="230" fill="#fff"/>
 <text x="12" y="26" font-family="sans-serif" font-size="14" font-weight="600" fill="#222">Tests at block close</text>
 <text x="162" y="53" font-family="sans-serif" font-size="12" text-anchor="end" fill="#333">B1</text>
 <rect x="170" y="41" width="82" height="16" fill="#4c78a8"/>
@@ -19,4 +19,7 @@
 <text x="162" y="183" font-family="sans-serif" font-size="12" text-anchor="end" fill="#333">B6</text>
 <rect x="170" y="171" width="290" height="16" fill="#4c78a8"/>
 <text x="466" y="183" font-family="sans-serif" font-size="12" fill="#333">212</text>
+<text x="162" y="209" font-family="sans-serif" font-size="12" text-anchor="end" fill="#333">close</text>
+<rect x="170" y="197" width="290" height="16" fill="#4c78a8"/>
+<text x="466" y="209" font-family="sans-serif" font-size="12" fill="#333">212</text>
 </svg>
