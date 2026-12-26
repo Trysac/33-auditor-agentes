@@ -64,14 +64,18 @@ fn zombies() -> Vec<String> {
         .collect()
 }
 
-/// Fails if a process of the run, or a zombie of ours, is still there.
+/// Fails if a process of the run is still there, or a zombie of ours stays unreaped. Other tests
+/// run at the same time, and theirs are zombies for an instant: only one that lasts counts.
 fn assert_clean(tag: &str) {
     let end = Instant::now() + Duration::from_millis(500);
-    while !(tagged(tag).is_empty() && zombies().is_empty()) && Instant::now() < end {
+    let mut left = zombies();
+    while !(tagged(tag).is_empty() && left.is_empty()) && Instant::now() < end {
         std::thread::sleep(Duration::from_millis(20));
+        let now = zombies();
+        left.retain(|z| now.contains(z));
     }
     assert_eq!(tagged(tag), Vec::<u32>::new(), "processes left alive");
-    assert_eq!(zombies(), Vec::<String>::new(), "zombies left");
+    assert_eq!(left, Vec::<String>::new(), "zombies left");
 }
 
 fn spec(args: &[&str]) -> Spec {
