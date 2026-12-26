@@ -17,6 +17,10 @@ All notable changes to this project are documented here (Keep a Changelog, SemVe
 - `make ci` on Linux: `make` and the git hooks no longer need a `python` command, clippy
   no longer fails on imports used only by the Windows tests, and the panel tests are named one
   by one (Node 24 does not take a directory).
+- Linux sandbox: memory of a process whose leader thread ended and of a `vfork` child with its
+  own memory is counted; children shorter than a clock tick count for `--cpu-seconds`; a tracee
+  that stops the sandbox no longer stops the timeout; a huge `--timeout` is an error instead of a
+  panic; safer signalling when a pid is reused.
 - `make test` builds the probe the sandbox tests launch before running them.
 
 ## [1.0.1] - 2026-12-16

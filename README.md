@@ -275,6 +275,11 @@ The sandbox limits resources only; it is not an isolation boundary. What it does
 
 ### Linux
 
+**`forbid` on `spawn_process` is a help against mistakes, not a security boundary.** It decides
+by the name of the file that is executed. A copy under another name, the program run through the
+loader (`ld.so <program>`) or from memory (`memfd_create` plus `execveat`) is not matched, and a
+program the sandbox cannot read is decided with an empty name.
+
 On 64-bit x86 and ARM the backend (`linux-ptrace-rlimit`) traces every process of the tree with
 `ptrace` (ADR 0011). Flags, report, outcomes and exit codes are the same; it is not an isolation
 boundary either. A root command ended by a signal the sandbox did not send reports
@@ -284,15 +289,22 @@ boundary either. A root command ended by a signal the sandbox did not send repor
 |---|---|---|
 | `--timeout` | `SIGKILL` to every traced process, `setsid` or not, and to the rest of the session | see escapes below |
 | `--memory` | proportional set size plus swap of the tree, sampled every 10 ms, plus each process's peak at exit; `RLIMIT_DATA` = max(4 x limit, 4096) MiB per process | a run can overshoot between samples; kernel and file-cache memory are not counted |
-| `--cpu-seconds` | user time of all processes, sampled and read at exit; `RLIMIT_CPU` = limit + 1 s per process | overshoots by the sampling interval; system time is only bounded by the per-process rlimit |
+| `--cpu-seconds` | user time of all processes from each process CPU clock, sampled and read at exit; `RLIMIT_CPU` = limit + 1 s per process | overshoots by the sampling interval; system time under 10 ms per process counts as user time, more is only bounded by the per-process rlimit; a process killed before its exit stop counts up to its last sample |
 | `--processes` | live processes of the tree (threads do not count), checked before a new one runs | `RLIMIT_NPROC` (user's tasks + 4096) is only a brake: it counts the whole user and root ignores it |
 | `--policy` | `spawn_process` decided at every `execve`, before the new program's first instruction | a fork without exec is not a new decision; a script is decided by its interpreter's name |
 
 - Environment: cleared, then `PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TZ` from the host and `HOME`,
   `TMPDIR`, `TEMP`, `TMP` set to the working directory, then `--inherit-env`, `env`, `--env`.
 - If the sandbox itself is killed, the whole tree dies with it (`PTRACE_O_EXITKILL`).
-- Escape: a child created with `clone(CLONE_UNTRACED)` is not traced. It is still killed if it
-  stays in the session; if it also calls `setsid`, it escapes and survives the run.
+- Escape: a child created with `clone(CLONE_UNTRACED)` is not traced. While it runs, its memory
+  and CPU time are not counted, it does not count for `--processes` and what it executes is not
+  decided by the policy. It is killed at the end if it stays in the session (when the root has
+  already ended, only if the session was never empty of the processes seen at that moment or at a
+  later sweep); if it also calls `setsid`, it escapes and survives the run.
+- The tree runs as your user and can signal the sandbox. `SIGKILL` ends the whole tree with it.
+  `SIGSTOP` is undone by a kernel timer that sends `SIGCONT` after 50 ms without progress, so a
+  running sandbox cannot be suspended. A process that sends `SIGSTOP` in a tight loop can still
+  delay enforcement, and on kernels 6.13 or later might keep the sandbox stopped (not tested).
 - Programs inside cannot use `ptrace` (strace, debuggers), and set-user-ID programs gain nothing.
 - Where the sandbox may not trace its own child (Yama `ptrace_scope` 3, a strict seccomp
   profile, the sandbox itself under `strace`) it exits 3.

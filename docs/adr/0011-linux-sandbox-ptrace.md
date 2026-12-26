@@ -36,13 +36,21 @@ Option 3, raw libc FFI, no new dependency (`src/sandbox/linux.rs`), 64-bit x86 a
   instruction. A fork without exec runs the program already allowed and is not a new decision.
 - `--memory`: proportional set size plus swap of the tree, sampled every 10 ms, plus each
   process's peak (`VmHWM`) when it exits. Backstop: `RLIMIT_DATA` = max(4 x limit, 4096) MiB.
-- `--cpu-seconds`: user time of all processes of the run, sampled and read again at exit.
+- `--cpu-seconds`: user time of all processes of the run, sampled and read again at exit. The
+  total comes from the process CPU clock (nanoseconds); `/proc` ticks of 10 ms only give the
+  system share, so short processes are not lost.
   Backstop: `RLIMIT_CPU` = limit + 1 s (user plus system), hard limit + 2 s.
 - `RLIMIT_NPROC` = tasks of the user visible at launch + 4096: only a brake on a fork bomb.
 - End of run: the tree is waited for until empty (as a Job Object); on a limit, `SIGKILL` to
   every traced process, then to whatever is left in the session the root created. One
   function sends signals: never to a pid of 1 or less (so never to a process group), and only
-  after checking in `/proc` that the pid is still the same process and belongs to the run.
+  after checking in `/proc` that the pid is still the same process and belongs to the run; a
+  pidfd taken before the check keeps a reused pid from receiving the signal. Once the root has
+  been waited for, its session is swept only while a member seen in it is still there.
+- A `vfork` child is left out of the memory sum only if it shares its parent's memory
+  (`kcmp`, or the clone flags of the stopped parent).
+- A POSIX timer sends `SIGCONT` to the sandbox if the supervisor stops running (a tracee can
+  send it `SIGSTOP`).
 - Same report (`agent-auditor.sandbox.v1`) and exit codes; `backend` is `linux-ptrace-rlimit`.
 
 `RLIMIT_DATA` replaces the `RLIMIT_AS` of ADR 0008. `PR_SET_CHILD_SUBREAPER` is not used: tracing
@@ -54,6 +62,9 @@ already follows orphans, and it would change a process-wide setting of a library
   it is killed at the end; if it also calls `setsid` it escapes. A test keeps this visible.
 - Memory and CPU are sampled: a run can overshoot between samples, and the sandbox does not use
   the CPU time of the kernel (system time) against `--cpu-seconds`.
+- `spawn_process` goes by the file name: a renamed copy, `ld.so <program>` or `memfd` evade a
+  `forbid`. It is a help, not a boundary.
+- While a sandbox runs, a `SIGCONT` handler of a program using the library would be called.
 - Programs inside cannot use `ptrace` (strace, debuggers) and set-user-ID programs gain nothing.
 - The sandbox needs to trace its own child; where that is forbidden (Yama `ptrace_scope` 3, a
   strict seccomp profile, the sandbox itself being traced) it exits 3.
