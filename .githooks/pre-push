@@ -1,3 +1,4 @@
 #!/bin/sh
 # Local CI gate (protocol 3.4): push only when make ci is green.
-exec python scripts/ci.py ci
+PY=$(command -v python || command -v python3)
+exec "$PY" scripts/ci.py ci

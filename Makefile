@@ -1,4 +1,8 @@
+ifeq ($(OS),Windows_NT)
 PY ?= python
+else
+PY ?= python3
+endif
 .PHONY: setup fmt lint test corpus security panel ci report
 
 setup:

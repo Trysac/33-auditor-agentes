@@ -60,6 +60,9 @@ def test_counts(out: str) -> tuple[int, int]:
 
 
 def step_test() -> tuple[int, int, int]:
+    # The sandbox tests launch examples/sandbox_probe; `test --all-targets` does not rebuild it.
+    if cargo("build", "-j", JOBS, "--examples").returncode != 0:
+        return 1, 0, 0
     p = cargo("test", "-j", JOBS, "--all-targets", "--no-fail-fast", "--", "--test-threads", JOBS, capture=True)
     out = (p.stdout or "") + (p.stderr or "")
     log = ROOT / ".claude" / "tmp" / "last-test.log"
@@ -104,7 +107,9 @@ def step_panel() -> int:
     panel = ROOT / "panel"
     if not (panel / "package.json").exists():
         return 0
-    return run(["node", "--test", "panel/test/"]).returncode
+    # Node 21+ reads the arguments as files, not directories: name the test files.
+    tests = sorted(p.relative_to(ROOT).as_posix() for p in (panel / "test").glob("*.test.*"))
+    return run(["node", "--test", *tests]).returncode
 
 
 def step_scripts() -> int:
