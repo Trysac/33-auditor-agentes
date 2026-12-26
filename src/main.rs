@@ -33,7 +33,7 @@ Commands:
   attack  Run the attack probes over a scan and print a 0-100 trust score
   rules   List the rule catalog
   policy  Check a Cedar-subset policy file or evaluate requests against it
-  sandbox Run one MCP server or command under a Windows Job Object sandbox
+  sandbox Run one MCP server or command under a resource-limit sandbox
   badge   Render the trust score as an SVG badge or a shields.io endpoint JSON
   registry
           Index a folder of attack and sandbox reports for the static panel
@@ -110,7 +110,8 @@ Exit codes: 0 valid / every request allowed, 1 policy errors (check) or any deny
 ";
 
 const SANDBOX_USAGE: &str = "\
-Run one MCP server or command under a Docker-free sandbox (Windows Job Object).
+Run one MCP server or command under a Docker-free sandbox (Windows Job Object,
+or ptrace and rlimits on Linux).
 
 Usage:
   agent-auditor sandbox [OPTIONS] -- <COMMAND> [ARGS]...
@@ -134,11 +135,13 @@ Options:
   --output <FILE>         Write the report to FILE instead of stdout
   -h, --help              Print this help
 
-The child gets a scrubbed environment (SystemRoot, SystemDrive, windir, ComSpec,
-PATHEXT, PATH, NUMBER_OF_PROCESSORS, PROCESSOR_ARCHITECTURE, OS; TEMP and TMP set
-to the working directory). The sandbox limits resources only; it is
-not an isolation boundary: no filesystem or network isolation, the command runs as
-the current user and can read and write what that user can. Linux has no backend yet (ADR 0008).
+The child gets a scrubbed environment. Windows: SystemRoot, SystemDrive, windir,
+ComSpec, PATHEXT, PATH, NUMBER_OF_PROCESSORS, PROCESSOR_ARCHITECTURE, OS, with TEMP
+and TMP set to the working directory. Linux: PATH, LANG, LC_ALL, LC_CTYPE, TZ, with
+HOME, TMPDIR, TEMP and TMP set to the working directory. The sandbox limits resources
+only; it is not an isolation boundary: no filesystem or network isolation, the command
+runs as the current user and can read and write what that user can. On Linux memory
+and CPU are sampled every 10 ms; see README for what each limit does not reach.
 
 Exit codes: 0 exited with code 0, 1 non-zero exit, limit hit, timeout or policy
 denial, 2 usage error, 3 cannot start the command or read input (also: no backend

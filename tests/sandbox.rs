@@ -1,10 +1,11 @@
-//! S4 T1-T4 (X1-X13): the sandbox library on the Windows Job Object backend.
+//! S4 T1-T4 (X1-X13): the sandbox library on the Windows Job Object backend
+//! (Linux: `sandbox_linux.rs`).
 //! The child is `examples/sandbox_probe.rs`, built by `cargo test --all-targets`.
 
 #[cfg(windows)]
 mod common;
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 #[test]
 fn non_windows_is_unsupported() {
     use agent_auditor::sandbox::{self, Limits, SandboxError, Spec};
@@ -12,7 +13,10 @@ fn non_windows_is_unsupported() {
     let err = sandbox::run(&Spec::command("true", &[]), &Limits::default(), None).unwrap_err();
     match err {
         SandboxError::Unsupported(msg) => {
-            assert!(msg.contains("ADR 0008") && msg.contains("D1"), "{msg}")
+            assert!(
+                msg.contains("ADR 0008") && msg.contains("ADR 0011"),
+                "{msg}"
+            )
         }
         other => panic!("expected Unsupported, got {other:?}"),
     }

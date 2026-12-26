@@ -1,10 +1,18 @@
-//! Stage S4: run one MCP server (or any command) under a Docker-free sandbox (ADR 0008).
+//! Stage S4: run one MCP server (or any command) under a Docker-free sandbox (ADR 0008, 0011).
 //!
 //! Windows backend: a Job Object with memory, CPU-time and process-count limits, the whole
 //! tree killed at the end, a scrubbed environment, a throwaway working directory, and the S2
 //! policy decided on launch and on every process the command starts. No filesystem or
 //! network isolation: the child runs as the same user.
+//!
+//! Linux backend (64-bit x86 and ARM): every process of the tree is traced, so the same limits
+//! and the same policy decisions apply; see ADR 0011 for where it differs.
 
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+mod linux;
 #[cfg(windows)]
 mod windows;
 
@@ -23,11 +31,17 @@ pub const OUTPUT_CAP: usize = 65536;
 /// Backend compiled into this build.
 pub const BACKEND: &str = if cfg!(windows) {
     "windows-job-object"
+} else if cfg!(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+)) {
+    "linux-ptrace-rlimit"
 } else {
     "unsupported"
 };
 
 /// Host variables copied into the child environment (X6).
+#[cfg(not(target_os = "linux"))]
 pub const BASE_ENV: &[&str] = &[
     "SystemRoot",
     "SystemDrive",
@@ -39,6 +53,9 @@ pub const BASE_ENV: &[&str] = &[
     "PROCESSOR_ARCHITECTURE",
     "OS",
 ];
+/// Host variables copied into the child environment (X6).
+#[cfg(target_os = "linux")]
+pub const BASE_ENV: &[&str] = &["PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ"];
 
 /// Resource limits of one run; every value is at least 1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -382,10 +399,10 @@ pub fn run(
     limits: &Limits,
     policy: Option<&PolicySet>,
 ) -> Result<SandboxReport, SandboxError> {
-    if !cfg!(windows) {
+    if BACKEND == "unsupported" {
         return Err(SandboxError::Unsupported(
-            "sandbox: no backend on this platform; only Windows Job Objects ship \
-             (Linux backend designed in ADR 0008, pending decision D1)"
+            "sandbox: no backend on this platform; only Windows and 64-bit Linux ship \
+             (ADR 0008 and ADR 0011)"
                 .to_string(),
         ));
     }
@@ -404,6 +421,11 @@ pub fn run(
     }
     #[cfg(windows)]
     windows::run(spec, limits, policy, &mut report)?;
+    #[cfg(all(
+        target_os = "linux",
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ))]
+    linux::run(spec, limits, policy, &mut report)?;
     Ok(report)
 }
 
@@ -432,7 +454,7 @@ fn launch_request(spec: &Spec) -> Request {
 }
 
 /// `Server::"<name>"`, `Action::"spawn_process"`, `Process::"<image>"` with `image` and `path`.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub(crate) fn spawn_request(server: &str, image: &str, path: &str) -> Request {
     let process = Uid::new("Process", image);
     let mut req = Request::new(
@@ -449,7 +471,7 @@ pub(crate) fn spawn_request(server: &str, image: &str, path: &str) -> Request {
 }
 
 /// Keeps the first [`OUTPUT_CAP`] bytes, decoded lossy UTF-8, and whether bytes were dropped.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub(crate) fn capped(bytes: &[u8], total: usize) -> (String, bool) {
     let keep = &bytes[..bytes.len().min(OUTPUT_CAP)];
     (

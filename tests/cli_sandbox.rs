@@ -88,7 +88,7 @@ fn usage_errors_exit_two() {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 #[test]
 fn unsupported_platform_exits_three() {
     let o = run(&["sandbox", "--", "true"]);
@@ -96,9 +96,12 @@ fn unsupported_platform_exits_three() {
     assert!(stderr(&o).contains("ADR 0008"), "{}", stderr(&o));
 }
 
-#[cfg(windows)]
-mod windows {
+#[cfg(any(windows, target_os = "linux"))]
+mod backend {
     use super::*;
+
+    /// A host variable the sandbox does not copy as is.
+    const HOST_VAR: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
 
     fn config(t: &TempTree) -> String {
         let probe = probe().replace('\\', "\\\\");
@@ -174,7 +177,7 @@ mod windows {
             "--env",
             "PROBE_X=2",
             "--inherit-env",
-            "USERPROFILE",
+            HOST_VAR,
             "--cwd",
             &cwd,
             "--",
@@ -187,7 +190,7 @@ mod windows {
         assert!(out.lines().any(|l| l == "PROBE_X=2"), "{out}");
         assert!(
             out.lines()
-                .any(|l| l.to_uppercase().starts_with("USERPROFILE=")),
+                .any(|l| l.to_uppercase().starts_with(&format!("{HOST_VAR}="))),
             "{out}"
         );
         assert!(t.path().exists());
