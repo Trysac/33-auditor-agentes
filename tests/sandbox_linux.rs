@@ -561,6 +561,73 @@ fn concurrent_runs_do_not_steal_each_other() {
     });
 }
 
+/// A process lives while any of its threads does, with or without the first one.
+#[test]
+fn memory_limit_covers_a_process_whose_leader_thread_ended() {
+    let l = Limits {
+        memory_mb: 64,
+        ..limits()
+    };
+    let start = Instant::now();
+    let r = run(&["leader-alloc", "300"], &l);
+    assert_killed(&r, Outcome::MemoryLimit);
+    assert!(start.elapsed() < Duration::from_secs(5), "{:?}", r.usage);
+}
+
+/// `vfork` without shared memory: the child's memory is its own.
+#[test]
+fn memory_limit_covers_a_vfork_child_with_its_own_memory() {
+    let l = Limits {
+        memory_mb: 64,
+        ..limits()
+    };
+    let start = Instant::now();
+    let r = run(&["vfork-alloc", "300"], &l);
+    assert_killed(&r, Outcome::MemoryLimit);
+    assert!(start.elapsed() < Duration::from_secs(5), "{:?}", r.usage);
+}
+
+/// Children shorter than a clock tick still spend the CPU budget.
+#[test]
+fn cpu_limit_counts_very_short_children() {
+    let l = Limits {
+        cpu_seconds: 1,
+        processes: 4,
+        ..limits()
+    };
+    let r = run(&["burn-spawn", "1000", "7"], &l);
+    assert_killed(&r, Outcome::CpuLimit);
+    assert!(r.usage.processes < 220, "{:?}", r.usage);
+    assert!(r.usage.cpu_ms >= 900, "{:?}", r.usage);
+}
+
+/// The tree may stop the sandbox with a signal: the timeout still holds.
+#[test]
+fn stopping_the_sandbox_does_not_stop_the_timeout() {
+    let t = TempTree::new("lsbx-stop");
+    let late = t.path().join("late");
+    let start = Instant::now();
+    let o = Command::new(env!("CARGO_BIN_EXE_agent-auditor"))
+        .args(["sandbox", "--timeout", "1", "--", &probe(), "stop-parent"])
+        .arg(&late)
+        .output()
+        .expect("cli runs");
+    let out = String::from_utf8_lossy(&o.stdout);
+    assert!(out.starts_with("sandbox: timeout"), "{out}");
+    assert!(start.elapsed() < Duration::from_millis(3500), "{out}");
+    assert_never_written(&late, start);
+}
+
+#[test]
+fn huge_timeout_is_an_error_not_a_panic() {
+    let l = Limits {
+        timeout_seconds: u64::MAX,
+        ..limits()
+    };
+    let e = sandbox::run(&spec(&["exit", "0"]), &l, None).expect_err("refused");
+    assert!(e.to_string().contains("timeout"), "{e}");
+}
+
 #[test]
 fn json_report_contract() {
     let r = run(&["exit", "0"], &limits());

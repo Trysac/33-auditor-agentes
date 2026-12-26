@@ -29,6 +29,12 @@
 //!   3 s and creates FILE, then exit 0.
 //! - `spawn-true`: run `true`, then sleep 10 s.
 //! - `alloc-spawn <MB> <N>`: touch MB mebibytes, then run `exit 0` N times in a row.
+//! - `leader-alloc <MB>`: the main thread ends; another one runs `alloc MB`.
+//! - `vfork-alloc <MB>`: `clone(CLONE_VFORK)` without `CLONE_VM`; the child runs `alloc MB`.
+//! - `burn <MS>`: burn MS milliseconds of CPU, exit 0.
+//! - `burn-spawn <N> <MS>`: run `burn MS` N times in a row.
+//! - `stop-parent <FILE>`: a child stops the parent of the root (the sandbox), sleeps 4 s,
+//!   creates FILE and continues it.
 
 use std::io::{Read, Write};
 use std::process::Command;
@@ -89,7 +95,8 @@ fn main() {
         }
         #[cfg(target_os = "linux")]
         mode @ ("reserve" | "limits" | "flood" | "alloc-many" | "spin-many" | "ignore-term"
-        | "setsid" | "nest" | "alloc-spawn" | "daemon" | "untraced" | "spawn-true") => {
+        | "setsid" | "nest" | "alloc-spawn" | "daemon" | "untraced" | "spawn-true"
+        | "leader-alloc" | "vfork-alloc" | "burn" | "burn-spawn" | "stop-parent") => {
             linux::run(mode, &args)
         }
         "sleep" => std::thread::sleep(Duration::from_secs(num(&args, 1))),
@@ -148,7 +155,26 @@ mod linux {
     const SIGCHLD: c_long = 17;
     const SIGTERM: c_int = 15;
 
+    #[cfg(target_arch = "x86_64")]
+    const SYS_EXIT: c_long = 60;
+    #[cfg(not(target_arch = "x86_64"))]
+    const SYS_EXIT: c_long = 93;
+    const CLONE_VFORK: c_long = 0x4000;
+    const SIGCONT: c_int = 18;
+    const SIGSTOP: c_int = 19;
+    const CLOCK_PROCESS_CPUTIME_ID: c_int = 2;
+
+    #[repr(C)]
+    struct Timespec {
+        sec: i64,
+        nsec: i64,
+    }
+
     unsafe extern "C" {
+        fn clock_gettime(clock: c_int, time: *mut Timespec) -> c_int;
+        fn kill(pid: c_int, sig: c_int) -> c_int;
+        fn getppid() -> c_int;
+        fn waitpid(pid: c_int, status: *mut c_int, options: c_int) -> c_int;
         fn setsid() -> c_int;
         fn signal(sig: c_int, handler: usize) -> usize;
         fn syscall(number: c_long, ...) -> c_long;
@@ -156,6 +182,19 @@ mod linux {
 
     fn sleep(s: u64) {
         std::thread::sleep(Duration::from_secs(s));
+    }
+
+    fn cpu_ms() -> u64 {
+        let mut t = Timespec { sec: 0, nsec: 0 };
+        // SAFETY: writable struct of the layout clock_gettime fills.
+        unsafe { clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &mut t) };
+        t.sec as u64 * 1000 + t.nsec as u64 / 1_000_000
+    }
+
+    fn alloc_and_hold(mb: &str) {
+        let block = vec![1u8; mb.parse::<usize>().expect("size") * 1024 * 1024];
+        sleep(10);
+        std::hint::black_box(&block);
     }
 
     fn wait_all(n: u64, args: &[&str]) {
@@ -238,6 +277,64 @@ mod linux {
                     std::process::exit(0);
                 }
                 std::thread::sleep(Duration::from_millis(300));
+            }
+            "leader-alloc" => {
+                let mb = arg(args, 1).to_string();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(100));
+                    alloc_and_hold(&mb);
+                    std::process::exit(0);
+                });
+                // SAFETY: ends only the calling thread, which owns nothing the other one uses.
+                unsafe { syscall(SYS_EXIT, 0 as c_long) };
+            }
+            "vfork-alloc" => {
+                let null = 0 as c_long;
+                // SAFETY: without CLONE_VM and with no new stack the child has its own copy.
+                let pid =
+                    unsafe { syscall(SYS_CLONE, CLONE_VFORK | SIGCHLD, null, null, null, null) };
+                assert!(pid >= 0, "clone");
+                if pid == 0 {
+                    alloc_and_hold(arg(args, 1));
+                    std::process::exit(0);
+                }
+                // SAFETY: waits for the child above; no status is wanted.
+                unsafe { waitpid(pid as c_int, std::ptr::null_mut(), 0) };
+            }
+            "burn" => {
+                let end = num(args, 1);
+                let mut x = 0u64;
+                while cpu_ms() < end {
+                    for i in 0..20_000u64 {
+                        x = std::hint::black_box(x.wrapping_add(i));
+                    }
+                }
+            }
+            "burn-spawn" => {
+                for _ in 0..num(args, 1) {
+                    let child = me().args(["burn", arg(args, 2)]).status();
+                    assert!(child.expect("spawn").success());
+                }
+            }
+            "stop-parent" => {
+                // SAFETY: no arguments.
+                let sandbox = unsafe { getppid() };
+                let mut child = me().args(["nest", "sleep", "0"]).spawn().expect("warm up");
+                let _ = child.wait();
+                let null = 0 as c_long;
+                // SAFETY: a clone without CLONE_VM and with no new stack behaves like fork.
+                let pid = unsafe { syscall(SYS_CLONE, SIGCHLD, null, null, null, null) };
+                assert!(pid >= 0, "clone");
+                if pid == 0 {
+                    // SAFETY: signals to the sandbox that runs this test probe.
+                    unsafe { kill(sandbox, SIGSTOP) };
+                    sleep(4);
+                    let _ = std::fs::write(arg(args, 1), "late");
+                    // SAFETY: as above.
+                    unsafe { kill(sandbox, SIGCONT) };
+                    std::process::exit(0);
+                }
+                sleep(30);
             }
             _ => {
                 let _ = std::process::Command::new("true").status();

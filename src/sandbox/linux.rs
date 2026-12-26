@@ -3,7 +3,8 @@
 //!
 //! The whole run lives on one dedicated thread: ptrace requests must come from the tracing
 //! thread, `__WNOTHREAD` keeps `waitpid` away from the children of other threads, and
-//! `PTRACE_O_EXITKILL` kills the tree if this thread or the process dies.
+//! `PTRACE_O_EXITKILL` kills the tree if this thread or the process dies. A tracee may still
+//! stop the whole sandbox process with `SIGSTOP`: a kernel timer ([`Waker`]) continues it.
 
 use super::{
     BASE_ENV, Limits, Outcome, SandboxError, SandboxReport, Spec, Violation, capped, image_name,
@@ -39,6 +40,27 @@ const WNOTHREAD: c_int = 0x2000_0000;
 const SIGKILL: c_int = 9;
 const SIGSTOP: c_int = 19;
 const SIGXCPU: c_int = 24;
+const SIGCONT: c_int = 18;
+
+#[cfg(target_arch = "x86_64")]
+const SYS_KCMP: c_long = 312;
+#[cfg(target_arch = "aarch64")]
+const SYS_KCMP: c_long = 272;
+// Same numbers on both architectures.
+const SYS_PIDFD_SEND_SIGNAL: c_long = 424;
+const SYS_PIDFD_OPEN: c_long = 434;
+const SYS_CLONE3: c_long = 435;
+#[cfg(target_arch = "x86_64")]
+const SYS_CLONE: c_long = 56;
+#[cfg(target_arch = "aarch64")]
+const SYS_CLONE: c_long = 220;
+#[cfg(target_arch = "x86_64")]
+const SYS_VFORK: c_long = 58;
+const KCMP_VM: c_long = 1;
+const CLONE_VM: u64 = 0x100;
+const CLOCK_MONOTONIC: c_int = 1;
+/// How long a stopped sandbox stays stopped.
+const WAKE_NANOS: i64 = 50_000_000;
 
 const RLIMIT_CPU: c_int = 0;
 const RLIMIT_DATA: c_int = 2;
@@ -62,7 +84,39 @@ struct Rlimit {
     max: u64,
 }
 
+#[repr(C)]
+struct Timespec {
+    sec: i64,
+    nsec: i64,
+}
+
+#[repr(C)]
+struct TimerSpec {
+    interval: Timespec,
+    value: Timespec,
+}
+
+/// `struct sigevent`: 64 bytes, of which only the signal and `SIGEV_SIGNAL` (0) matter.
+#[repr(C)]
+struct SigEvent {
+    value: usize,
+    signo: c_int,
+    notify: c_int,
+    pad: [u64; 6],
+}
+
 unsafe extern "C" {
+    fn syscall(number: c_long, ...) -> c_long;
+    fn close(fd: c_int) -> c_int;
+    fn clock_gettime(clock: c_int, time: *mut Timespec) -> c_int;
+    fn timer_create(clock: c_int, event: *mut SigEvent, timer: *mut usize) -> c_int;
+    fn timer_settime(
+        timer: usize,
+        flags: c_int,
+        new: *const TimerSpec,
+        old: *mut TimerSpec,
+    ) -> c_int;
+    fn timer_delete(timer: usize) -> c_int;
     fn ptrace(request: c_int, ...) -> c_long;
     fn waitpid(pid: c_int, status: *mut c_int, options: c_int) -> c_int;
     fn kill(pid: c_int, sig: c_int) -> c_int;
@@ -118,6 +172,11 @@ fn identity(pid: c_int) -> Option<(c_int, c_int, u64)> {
     Some((group, session, rest.nth(15)?.parse().ok()?))
 }
 
+fn parent_of(pid: c_int) -> Option<c_int> {
+    let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+    field(&status, "PPid:").map(|p| p as c_int)
+}
+
 /// Thread id of the caller: what `TracerPid` of its tracees says.
 fn thread_id() -> u64 {
     let status = std::fs::read_to_string("/proc/thread-self/status").unwrap_or_default();
@@ -126,17 +185,30 @@ fn thread_id() -> u64 {
 
 /// The only place that sends a signal. `pid` must be a single process other than init and
 /// ourselves, still the one that started at `start`, and pass `ours`, all checked right before.
-/// Zero and negative values (process groups, "everything") are never passed to `kill`.
+/// The pidfd is taken before the checks, so a pid reused after them is not signalled.
+/// Zero and negative values (process groups, "everything") are never passed to the kernel.
 fn kill_checked(pid: c_int, start: u64, ours: impl Fn(c_int) -> bool) -> bool {
-    if pid <= 1
-        || pid as u32 == std::process::id()
-        || identity(pid).is_none_or(|(_, _, s)| s != start)
-        || !ours(pid)
-    {
+    if pid <= 1 || pid as u32 == std::process::id() {
         return false;
     }
-    // SAFETY: a plain signal to one process, checked above.
-    unsafe { kill(pid, SIGKILL) == 0 }
+    // SAFETY: opens a descriptor for one process; no memory is involved.
+    let fd = unsafe { syscall(SYS_PIDFD_OPEN, pid as c_long, 0 as c_long) } as c_int;
+    let sent = identity(pid).is_some_and(|(_, _, s)| s == start)
+        && ours(pid)
+        && if fd >= 0 {
+            let (fd, sig, none) = (fd as c_long, SIGKILL as c_long, 0 as c_long);
+            // SAFETY: a plain signal to the process behind `fd`, with no siginfo.
+            unsafe { syscall(SYS_PIDFD_SEND_SIGNAL, fd, sig, none, none) == 0 }
+        } else {
+            // Kernels before 5.3, or a seccomp profile without pidfd.
+            // SAFETY: a plain signal to one process, checked above.
+            unsafe { kill(pid, SIGKILL) == 0 }
+        };
+    if fd >= 0 {
+        // SAFETY: the descriptor opened above.
+        unsafe { close(fd) };
+    }
+    sent
 }
 
 /// Kills `pid` only while the thread `tracer` is tracing it: then it belongs to this run, and its
@@ -149,47 +221,169 @@ fn kill_traced(pid: c_int, tracer: u64) -> bool {
     identity(pid).is_some_and(|(_, _, start)| kill_checked(pid, start, traced))
 }
 
-/// Kills every process left in the session that `root` created, traced or not (a child cloned
-/// with `CLONE_UNTRACED`). Only descendants of `root` can be in it, and a session id is not
-/// reused while it has members; a new process holding the pid of a finished `root` is told apart
-/// by its start time.
-fn kill_session(root: c_int, root_start: u64) {
-    if root <= 1 || identity(root).is_some_and(|(_, _, s)| s != root_start) {
-        return;
+/// The session the root created, and what proves that its id still means that session.
+struct Session {
+    root: c_int,
+    root_start: u64,
+    /// `(pid, start time)` of members seen while the session was proven ours.
+    seen: Vec<(c_int, u64)>,
+}
+
+impl Session {
+    fn new(root: c_int, root_start: u64) -> Self {
+        Session {
+            root,
+            root_start,
+            seen: Vec::new(),
+        }
     }
-    let Ok(dir) = std::fs::read_dir("/proc") else {
-        return;
-    };
-    for pid in dir
-        .flatten()
-        .filter_map(|e| e.file_name().to_string_lossy().parse::<c_int>().ok())
-    {
-        if let Some((_, session, start)) = identity(pid)
-            && session == root
-            && start >= root_start
-        {
-            kill_checked(pid, start, |p| {
-                identity(p).is_some_and(|(_, s, _)| s == root)
-            });
+
+    fn holds(&self, pid: c_int, start: u64) -> bool {
+        identity(pid).is_some_and(|(_, sid, s)| sid == self.root && s == start)
+    }
+
+    /// The id is ours while the root still has its pid, or while a member seen then is still in
+    /// it: a session id is not reused while it has members.
+    fn ours(&self) -> bool {
+        match identity(self.root) {
+            Some((_, _, s)) if s == self.root_start => true,
+            _ => self.seen.iter().any(|&(p, s)| self.holds(p, s)),
+        }
+    }
+
+    /// Current members with their start times.
+    fn members(&self) -> Vec<(c_int, u64)> {
+        let Ok(dir) = std::fs::read_dir("/proc") else {
+            return Vec::new();
+        };
+        dir.flatten()
+            .filter_map(|e| e.file_name().to_string_lossy().parse::<c_int>().ok())
+            .filter_map(|pid| {
+                let (_, sid, start) = identity(pid)?;
+                (sid == self.root && start >= self.root_start).then_some((pid, start))
+            })
+            .collect()
+    }
+
+    /// Call right after waiting for the root: its pid was held until then.
+    fn root_reaped(&mut self) {
+        self.seen = self.members();
+    }
+
+    /// Kills every process left in the session, traced or not (a child cloned with
+    /// `CLONE_UNTRACED`).
+    fn kill(&mut self) {
+        if self.root <= 1 || !self.ours() {
+            return;
+        }
+        let members = self.members();
+        self.seen.extend(&members);
+        for (pid, start) in members {
+            kill_checked(pid, start, |p| self.holds(p, start) && self.ours());
         }
     }
 }
 
-/// `(user, system)` CPU time of a whole process in clock ticks.
-fn cpu_ticks(pid: c_int) -> Option<(u64, u64)> {
+/// CPU time of a whole process.
+#[derive(Clone, Copy, Default)]
+struct CpuTime {
+    /// User plus system, in nanoseconds.
+    total_ns: u64,
+    /// System time as `/proc` shows it: whole clock ticks, rounded down.
+    system_ticks: u64,
+}
+
+impl CpuTime {
+    /// `(user, system)` nanoseconds. System time under one tick counts as user time: the budget
+    /// is never undercounted.
+    fn split(self, tick_ns: u64) -> (u64, u64) {
+        let system = self.system_ticks.saturating_mul(tick_ns).min(self.total_ns);
+        (self.total_ns - system, system)
+    }
+}
+
+/// Reads the process CPU clock (nanoseconds, exited threads included); `/proc` alone rounds
+/// each process down to clock ticks, which loses short children.
+fn cpu_time(pid: c_int, tick_ns: u64) -> Option<CpuTime> {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     // The command name may hold spaces and parentheses: fields restart after the last ')'.
     let mut rest = stat.rsplit_once(')')?.1.split_whitespace().skip(11);
-    Some((rest.next()?.parse().ok()?, rest.next()?.parse().ok()?))
+    let user: u64 = rest.next()?.parse().ok()?;
+    let system_ticks: u64 = rest.next()?.parse().ok()?;
+    let mut t = Timespec { sec: 0, nsec: 0 };
+    // The clock id of another process: `MAKE_PROCESS_CPUCLOCK(pid, CPUCLOCK_SCHED)`.
+    // SAFETY: writable struct of the layout clock_gettime fills.
+    let total_ns = if unsafe { clock_gettime((!pid << 3) | 2, &mut t) } == 0 {
+        t.sec as u64 * 1_000_000_000 + t.nsec as u64
+    } else {
+        user.saturating_add(system_ticks).saturating_mul(tick_ns)
+    };
+    Some(CpuTime {
+        total_ns,
+        system_ticks,
+    })
+}
+
+/// Whether two processes run in the same memory; `None` if the kernel does not tell (no
+/// `kcmp`, or a seccomp profile that requires `CAP_SYS_PTRACE` for it).
+fn shares_vm(a: c_int, b: c_int) -> Option<bool> {
+    let none = 0 as c_long;
+    // SAFETY: KCMP_VM only compares two processes.
+    let r = unsafe { syscall(SYS_KCMP, a as c_long, b as c_long, KCMP_VM, none, none) };
+    (r >= 0).then_some(r == 0)
+}
+
+/// Whether the system call `pid` is stopped in (`/proc/<pid>/syscall`) asked for `CLONE_VM`.
+/// `read_word` reads the first word of `struct clone_args` of `clone3`.
+fn call_shares_vm(line: &str, read_word: impl Fn(u64) -> Option<u64>) -> Option<bool> {
+    let mut words = line.split_whitespace();
+    let number: c_long = words.next()?.parse().ok()?;
+    #[cfg(target_arch = "x86_64")]
+    if number == SYS_VFORK {
+        return Some(true);
+    }
+    let first = u64::from_str_radix(words.next()?.strip_prefix("0x")?, 16).ok()?;
+    let flags = match number {
+        SYS_CLONE => first,
+        SYS_CLONE3 => read_word(first)?,
+        _ => return None,
+    };
+    Some(flags & CLONE_VM != 0)
+}
+
+/// [`call_shares_vm`] of a parent stopped at its `vfork` event.
+fn clone_shares_vm(parent: c_int) -> Option<bool> {
+    let line = std::fs::read_to_string(format!("/proc/{parent}/syscall")).ok()?;
+    call_shares_vm(&line, |address| {
+        let mem = std::fs::File::open(format!("/proc/{parent}/mem")).ok()?;
+        let mut word = [0u8; 8];
+        std::os::unix::fs::FileExt::read_exact_at(&mem, &mut word, address).ok()?;
+        Some(u64::from_ne_bytes(word))
+    })
+}
+
+/// Bytes of the memory map seen through `dir`, a process or one of its threads; `None` if that
+/// task has none (it ended).
+fn mapped_bytes(dir: &str) -> Option<u64> {
+    let sum = |file: &str, resident: &str, swapped: &str| {
+        let s = std::fs::read_to_string(format!("{dir}/{file}")).ok()?;
+        Some((field(&s, resident)? + field(&s, swapped).unwrap_or(0)) * 1024)
+    };
+    sum("smaps_rollup", "Pss:", "SwapPss:").or_else(|| sum("status", "VmRSS:", "VmSwap:"))
 }
 
 /// Proportional resident plus swapped bytes of a process; shared pages are split, not repeated.
 fn memory_bytes(pid: c_int) -> u64 {
-    if let Ok(s) = std::fs::read_to_string(format!("/proc/{pid}/smaps_rollup")) {
-        return (field(&s, "Pss:").unwrap_or(0) + field(&s, "SwapPss:").unwrap_or(0)) * 1024;
-    }
-    let s = std::fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
-    (field(&s, "VmRSS:").unwrap_or(0) + field(&s, "VmSwap:").unwrap_or(0)) * 1024
+    mapped_bytes(&format!("/proc/{pid}")).unwrap_or_else(|| {
+        // The leader thread ended: its map is gone, the other threads still show it.
+        let Ok(tasks) = std::fs::read_dir(format!("/proc/{pid}/task")) else {
+            return 0;
+        };
+        tasks
+            .flatten()
+            .find_map(|t| mapped_bytes(&t.path().to_string_lossy()))
+            .unwrap_or(0)
+    })
 }
 
 /// What one `waitpid` status says.
@@ -259,11 +453,14 @@ struct Tree {
     unannounced: HashSet<c_int>,
     /// Unannounced tasks that already ended: their fork event must not revive them.
     ended_early: HashSet<c_int>,
-    /// `vfork` children that still run in their parent's memory.
+    /// `vfork` children that still run in their parent's memory (`CLONE_VM`).
     borrowing: HashSet<c_int>,
-    /// Last CPU ticks seen per live process.
-    ticks: HashMap<c_int, (u64, u64)>,
-    dead_ticks: (u64, u64),
+    /// Last CPU times seen per live process.
+    cpu: HashMap<c_int, CpuTime>,
+    /// `(user, system)` nanoseconds of the processes that ended.
+    dead_cpu: (u64, u64),
+    /// Nanoseconds per clock tick.
+    tick_ns: u64,
     peak_bytes: u64,
 }
 
@@ -293,33 +490,79 @@ impl Tree {
         self.tasks.remove(&tid);
         self.starting.remove(&tid);
         if self.live.remove(&tid)
-            && let Some((u, s)) = self.ticks.remove(&tid)
+            && let Some(t) = self.cpu.remove(&tid)
         {
-            self.dead_ticks.0 += u;
-            self.dead_ticks.1 += s;
+            let (user, system) = t.split(self.tick_ns);
+            self.dead_cpu.0 += user;
+            self.dead_cpu.1 += system;
         }
     }
 
-    fn read_ticks(&mut self, pid: c_int) {
-        if let Some((u, s)) = cpu_ticks(pid) {
-            let e = self.ticks.entry(pid).or_default();
-            *e = (e.0.max(u), e.1.max(s));
+    fn read_cpu(&mut self, pid: c_int) {
+        if let Some(t) = cpu_time(pid, self.tick_ns) {
+            let e = self.cpu.entry(pid).or_default();
+            e.total_ns = e.total_ns.max(t.total_ns);
+            e.system_ticks = e.system_ticks.max(t.system_ticks);
         }
     }
 
-    /// `(user, system)` ticks of every process of the run, dead ones included.
-    fn total_ticks(&self) -> (u64, u64) {
-        self.ticks
-            .values()
-            .fold(self.dead_ticks, |a, t| (a.0 + t.0, a.1 + t.1))
+    /// `(user, system)` nanoseconds of every process of the run, dead ones included.
+    fn total_cpu(&self) -> (u64, u64) {
+        self.cpu.values().fold(self.dead_cpu, |a, t| {
+            let (user, system) = t.split(self.tick_ns);
+            (a.0 + user, a.1 + system)
+        })
     }
 
     /// Kills every traced process, then whatever is left in the root's session.
-    fn kill_all(&self, tracer: u64, root: c_int, root_start: u64) {
+    fn kill_all(&self, tracer: u64, session: &mut Session) {
         for &pid in &self.live {
             kill_traced(pid, tracer);
         }
-        kill_session(root, root_start);
+        session.kill();
+    }
+}
+
+/// Dead man's switch against `SIGSTOP`: the tree runs as the same user and can stop the sandbox,
+/// and a stopped sandbox enforces nothing. A kernel timer, pushed back while the supervisor runs,
+/// sends `SIGCONT` to this process when it has not run for a while.
+struct Waker(Option<usize>);
+
+impl Waker {
+    fn new() -> Self {
+        let mut event = SigEvent {
+            value: 0,
+            signo: SIGCONT,
+            notify: 0,
+            pad: [0; 6],
+        };
+        let mut timer = 0;
+        // SAFETY: both structs are valid for the call, which writes the new timer id.
+        let made = unsafe { timer_create(CLOCK_MONOTONIC, &mut event, &mut timer) } == 0;
+        Waker(made.then_some(timer))
+    }
+
+    fn push_back(&self) {
+        let Some(timer) = self.0 else { return };
+        let after = || Timespec {
+            sec: 0,
+            nsec: WAKE_NANOS,
+        };
+        let spec = TimerSpec {
+            interval: after(),
+            value: after(),
+        };
+        // SAFETY: a timer of ours and a valid specification; the old value is not wanted.
+        unsafe { timer_settime(timer, 0, &spec, std::ptr::null_mut()) };
+    }
+}
+
+impl Drop for Waker {
+    fn drop(&mut self) {
+        if let Some(timer) = self.0 {
+            // SAFETY: the timer created in `new`, deleted once.
+            unsafe { timer_delete(timer) };
+        }
     }
 }
 
@@ -464,6 +707,14 @@ fn run_in(
     cwd: &Path,
 ) -> Result<(), SandboxError> {
     let start = Instant::now();
+    let deadline = start
+        .checked_add(Duration::from_secs(limits.timeout_seconds))
+        .ok_or_else(|| {
+            SandboxError::Os(format!(
+                "timeout of {} s is beyond what the system clock can represent",
+                limits.timeout_seconds
+            ))
+        })?;
     let mut child = build_command(spec, limits, cwd).spawn().map_err(|e| {
         if e.kind() == std::io::ErrorKind::PermissionDenied && e.raw_os_error() == Some(1) {
             SandboxError::Os(format!(
@@ -493,8 +744,11 @@ fn run_in(
     // SAFETY: waits for the child spawned above by this thread.
     let first = unsafe { waitpid(root, &mut status, WALL) };
     if first != root || !matches!(decode(status), Wait::Stopped { .. }) {
-        let _ = child.kill();
-        let _ = child.wait();
+        // Once waited for, its pid may belong to someone else: no signal then.
+        if first != root {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
         return Err(SandboxError::Os(format!("{}: cannot trace", spec.command)));
     }
     // SAFETY: `root` is stopped and traced by this thread.
@@ -504,7 +758,12 @@ fn run_in(
         let _ = child.wait();
         return Err(SandboxError::Os(format!("PTRACE_SETOPTIONS: {e}")));
     }
-    let mut tree = Tree::default();
+    // SAFETY: plain query.
+    let hz = unsafe { sysconf(SC_CLK_TCK) }.max(1) as u64;
+    let mut tree = Tree {
+        tick_ns: 1_000_000_000 / hz,
+        ..Tree::default()
+    };
     tree.note(root);
     tree.starting.remove(&root);
     resume(root, 0);
@@ -516,26 +775,23 @@ fn run_in(
         report,
         tree,
         root,
-        root_start,
+        session: Session::new(root, root_start),
         tracer,
         exit_code: None,
         outcome: None,
-        // SAFETY: plain query.
-        hz: unsafe { sysconf(SC_CLK_TCK) }.max(1) as u64,
     };
-    watch.supervise(start + Duration::from_secs(limits.timeout_seconds));
+    watch.supervise(deadline);
     let Watch {
         tree,
         exit_code,
         outcome,
-        hz,
         report,
         ..
     } = watch;
 
-    let (user, system) = tree.total_ticks();
+    let (user, system) = tree.total_cpu();
     report.usage.elapsed_ms = start.elapsed().as_millis() as u64;
-    report.usage.cpu_ms = (user + system) * 1000 / hz;
+    report.usage.cpu_ms = (user + system) / 1_000_000;
     report.usage.processes = tree.total;
     report.usage.peak_memory_mb = tree.peak_bytes.div_ceil(MIB);
     report.outcome = outcome.unwrap_or(Outcome::Exited);
@@ -554,15 +810,13 @@ struct Watch<'a> {
     report: &'a mut SandboxReport,
     tree: Tree,
     root: c_int,
-    root_start: u64,
+    session: Session,
     /// Thread id of the supervisor.
     tracer: u64,
     /// Of the root; `128 + signal` when a signal not sent by the sandbox ended it.
     exit_code: Option<i32>,
     /// The first limit, timeout or policy event.
     outcome: Option<Outcome>,
-    /// Clock ticks per second.
-    hz: u64,
 }
 
 impl Watch<'_> {
@@ -570,14 +824,16 @@ impl Watch<'_> {
     fn supervise(&mut self, deadline: Instant) {
         let mut next_sample = Instant::now();
         let mut give_up = None;
+        let waker = Waker::new();
         loop {
+            waker.push_back();
             let now = Instant::now();
             if self.outcome.is_none() && now >= deadline {
                 self.outcome = Some(Outcome::Timeout);
             }
             if self.outcome.is_some() {
                 give_up.get_or_insert(now + KILL_GRACE);
-                self.tree.kill_all(self.tracer, self.root, self.root_start);
+                self.tree.kill_all(self.tracer, &mut self.session);
                 // Past the grace (uninterruptible sleep) EXITKILL still applies on thread exit.
                 if give_up.is_some_and(|g| now >= g) {
                     break;
@@ -593,7 +849,7 @@ impl Watch<'_> {
             }
         }
         // Whatever stayed in the session without being traced.
-        self.tree.kill_all(self.tracer, self.root, self.root_start);
+        self.tree.kill_all(self.tracer, &mut self.session);
     }
 
     fn hit(&mut self, outcome: Outcome) {
@@ -605,11 +861,17 @@ impl Watch<'_> {
         let mut bytes = 0;
         let live: Vec<c_int> = self.tree.live.iter().copied().collect();
         for pid in live {
-            // A vfork child (not yet announced, or before its exec) has no memory of its own.
-            if !self.tree.unannounced.contains(&pid) && !self.tree.borrowing.contains(&pid) {
+            // A vfork child that still runs in its parent's memory has none of its own. Until
+            // the fork event says what a child is, the kernel is asked.
+            let borrowed = self.tree.borrowing.contains(&pid)
+                || self.tree.unannounced.contains(&pid)
+                    && parent_of(pid).is_none_or(|p| {
+                        self.tree.live.contains(&p) && shares_vm(p, pid).unwrap_or(true)
+                    });
+            if !borrowed {
                 bytes += memory_bytes(pid);
             }
-            self.tree.read_ticks(pid);
+            self.tree.read_cpu(pid);
         }
         self.tree.peak_bytes = self.tree.peak_bytes.max(bytes);
         self.check_memory(bytes);
@@ -623,8 +885,8 @@ impl Watch<'_> {
     }
 
     fn check_cpu(&mut self) {
-        let (user, _) = self.tree.total_ticks();
-        if user > self.limits.cpu_seconds.saturating_mul(self.hz) {
+        let (user, _) = self.tree.total_cpu();
+        if user > self.limits.cpu_seconds.saturating_mul(1_000_000_000) {
             self.hit(Outcome::CpuLimit);
         }
     }
@@ -637,14 +899,19 @@ impl Watch<'_> {
     }
 
     /// The fork event of a parent: its child may have been seen, or even have ended, already.
-    fn announced(&mut self, child: c_int, vfork: bool) {
+    fn announced(&mut self, parent: c_int, child: c_int, vfork: bool) {
         if self.tree.ended_early.remove(&child) {
             return;
         }
         if !self.tree.unannounced.remove(&child) {
             self.admit(child);
         }
-        if vfork {
+        // `vfork` only makes the parent wait; the memory is shared only with `CLONE_VM`.
+        if vfork
+            && shares_vm(parent, child)
+                .or_else(|| clone_shares_vm(parent))
+                .unwrap_or(true)
+        {
             self.tree.borrowing.insert(child);
         }
     }
@@ -654,6 +921,7 @@ impl Watch<'_> {
             Wait::Exited(code) => {
                 if tid == self.root {
                     self.exit_code = Some(code);
+                    self.session.root_reaped();
                 }
                 self.tree.gone(tid);
                 return;
@@ -664,6 +932,7 @@ impl Watch<'_> {
                 }
                 if tid == self.root {
                     self.exit_code = Some(128 + sig);
+                    self.session.root_reaped();
                 }
                 self.tree.gone(tid);
                 return;
@@ -677,7 +946,7 @@ impl Watch<'_> {
         let mut deliver = 0;
         match event {
             EVENT_FORK | EVENT_VFORK | EVENT_CLONE => {
-                self.announced(event_message(tid), event == EVENT_VFORK)
+                self.announced(tid, event_message(tid), event == EVENT_VFORK)
             }
             EVENT_EXEC => {
                 // A thread that execs takes the leader's id; its old one is never reported.
@@ -715,7 +984,7 @@ impl Watch<'_> {
             return;
         };
         if let Some(pid) = field(&status, "Tgid:") {
-            self.tree.read_ticks(pid as c_int);
+            self.tree.read_cpu(pid as c_int);
         }
         // Peak of this process: catches one that grew and left between two samples.
         let peak = field(&status, "VmHWM:").unwrap_or(0) * 1024;
@@ -767,9 +1036,80 @@ mod tests {
         assert!(!kill_checked(pid, start + 1, |_| true), "reused pid");
         assert!(!kill_checked(pid, start, |_| false), "not ours");
         assert!(!kill_traced(pid, thread_id()), "not traced by us");
-        kill_session(pid, start);
+        Session::new(pid, start).kill();
         assert!(other.try_wait().expect("wait").is_none(), "killed");
         assert!(kill_checked(pid, start, |_| true));
         other.wait().expect("wait");
+    }
+
+    /// A session whose leader is gone, and in which nothing was seen while the leader held its
+    /// pid, may belong to whoever got that pid next: it is not swept.
+    #[test]
+    fn sweep_spares_a_session_it_cannot_prove_to_be_ours() {
+        let (leader, start, member) = orphaned_session();
+        Session::new(leader, start).kill();
+        std::thread::sleep(Duration::from_millis(100));
+        let alive = identity(member).is_some_and(|(_, s, _)| s == leader);
+        // SAFETY: the sleep this test started.
+        unsafe { kill(member, SIGKILL) };
+        assert!(alive, "signalled a session that is not proven ours");
+    }
+
+    /// A member seen while the leader held its pid proves the session is still the same one.
+    #[test]
+    fn sweep_reaches_a_session_it_saw() {
+        let (leader, start, member) = orphaned_session();
+        let mut session = Session::new(leader, start);
+        session.root_reaped();
+        session.kill();
+        let end = Instant::now() + Duration::from_secs(2);
+        while identity(member).is_some_and(|(_, s, _)| s == leader) && Instant::now() < end {
+            let state = std::fs::read_to_string(format!("/proc/{member}/status"));
+            if state.is_ok_and(|s| s.contains("State:\tZ")) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(identity(member).is_none(), "still alive");
+    }
+
+    /// The fallback for kernels or containers that refuse `kcmp`.
+    #[test]
+    fn clone_flags_say_whether_memory_is_shared() {
+        let line = |n: c_long, first: u64| format!("{n} {first:#x} 0x0 0x0 0x0 0x0 0x0 0x0 0x0");
+        let none = |_| None;
+        assert_eq!(call_shares_vm(&line(SYS_CLONE, 0x4111), none), Some(true));
+        assert_eq!(call_shares_vm(&line(SYS_CLONE, 0x4011), none), Some(false));
+        let word = |a| (a == 0x1000).then_some(0x4100);
+        assert_eq!(call_shares_vm(&line(SYS_CLONE3, 0x1000), word), Some(true));
+        assert_eq!(call_shares_vm(&line(SYS_CLONE3, 0x2000), word), None);
+        assert_eq!(call_shares_vm("running", none), None);
+    }
+
+    /// `(leader, its start time, member)`: the leader has exited and been waited for.
+    fn orphaned_session() -> (c_int, u64, c_int) {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "sleep 30 >/dev/null 2>&1 & echo $!; read x"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped());
+        // SAFETY: setsid is async-signal-safe.
+        unsafe {
+            cmd.pre_exec(|| {
+                setsid();
+                Ok(())
+            });
+        }
+        let mut sh = cmd.spawn().expect("sh");
+        let leader = sh.id() as c_int;
+        let start = identity(leader).expect("leader").2;
+        let mut line = String::new();
+        std::io::BufRead::read_line(
+            &mut std::io::BufReader::new(sh.stdout.take().expect("stdout")),
+            &mut line,
+        )
+        .expect("member pid");
+        drop(sh.stdin.take());
+        sh.wait().expect("wait");
+        (leader, start, line.trim().parse().expect("pid"))
     }
 }
