@@ -628,6 +628,44 @@ fn huge_timeout_is_an_error_not_a_panic() {
     assert!(e.to_string().contains("timeout"), "{e}");
 }
 
+/// A `vfork` child with shared memory keeps it when it ends its parent: it must still count.
+#[test]
+fn memory_limit_covers_a_borrower_that_outlives_its_lender() {
+    let l = Limits {
+        memory_mb: 64,
+        ..limits()
+    };
+    let start = Instant::now();
+    let r = run(&["vfork-orphan", "300"], &l);
+    assert_killed(&r, Outcome::MemoryLimit);
+    assert!(start.elapsed() < Duration::from_secs(5), "{:?}", r.usage);
+}
+
+/// An undumpable process hides from `kcmp` and `/proc/<pid>/syscall`; its children still count.
+#[test]
+fn memory_limit_covers_a_vfork_child_of_an_undumpable_process() {
+    let l = Limits {
+        memory_mb: 64,
+        ..limits()
+    };
+    let start = Instant::now();
+    let r = run(&["vfork-nodump", "300"], &l);
+    assert_killed(&r, Outcome::MemoryLimit);
+    assert!(start.elapsed() < Duration::from_secs(5), "{:?}", r.usage);
+}
+
+/// Two processes in one memory space use it once.
+#[test]
+fn shared_memory_space_is_counted_once() {
+    let l = Limits {
+        memory_mb: 64,
+        ..limits()
+    };
+    let r = run(&["clonevm", "40"], &l);
+    assert_eq!(r.outcome, Outcome::Exited, "{}", r.to_text());
+    assert_eq!((r.exit_code, r.usage.processes), (Some(0), 2));
+}
+
 #[test]
 fn json_report_contract() {
     let r = run(&["exit", "0"], &limits());

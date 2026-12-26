@@ -22,9 +22,12 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const PTRACE_TRACEME: c_int = 0;
+const PTRACE_PEEKDATA: c_long = 2;
 const PTRACE_CONT: c_int = 7;
 const PTRACE_SETOPTIONS: c_int = 0x4200;
 const PTRACE_GETEVENTMSG: c_int = 0x4201;
+const PTRACE_GETREGSET: c_int = 0x4204;
+const NT_PRSTATUS: usize = 1;
 /// TRACEFORK, TRACEVFORK, TRACECLONE, TRACEEXEC, TRACEEXIT and EXITKILL.
 const TRACE_OPTIONS: usize = 0x02 | 0x04 | 0x08 | 0x10 | 0x40 | 0x0010_0000;
 const EVENT_FORK: c_int = 1;
@@ -46,6 +49,15 @@ const SIGCONT: c_int = 18;
 const SYS_KCMP: c_long = 312;
 #[cfg(target_arch = "aarch64")]
 const SYS_KCMP: c_long = 272;
+#[cfg(target_arch = "x86_64")]
+const SYS_PTRACE: c_long = 101;
+#[cfg(target_arch = "aarch64")]
+const SYS_PTRACE: c_long = 117;
+/// Size, call number and first argument of the general registers, in words.
+#[cfg(target_arch = "x86_64")]
+const REGS: (usize, usize, usize) = (27, 15, 14);
+#[cfg(target_arch = "aarch64")]
+const REGS: (usize, usize, usize) = (34, 8, 0);
 // Same numbers on both architectures.
 const SYS_PIDFD_SEND_SIGNAL: c_long = 424;
 const SYS_PIDFD_OPEN: c_long = 434;
@@ -59,6 +71,8 @@ const SYS_VFORK: c_long = 58;
 const KCMP_VM: c_long = 1;
 const CLONE_VM: u64 = 0x100;
 const CLOCK_MONOTONIC: c_int = 1;
+/// How long a new task waits for its creator's event before it runs unannounced.
+const HOLD: Duration = Duration::from_millis(50);
 /// How long a stopped sandbox stays stopped.
 const WAKE_NANOS: i64 = 50_000_000;
 
@@ -88,6 +102,12 @@ struct Rlimit {
 struct Timespec {
     sec: i64,
     nsec: i64,
+}
+
+#[repr(C)]
+struct IoVec {
+    base: *mut u64,
+    len: usize,
 }
 
 #[repr(C)]
@@ -172,9 +192,10 @@ fn identity(pid: c_int) -> Option<(c_int, c_int, u64)> {
     Some((group, session, rest.nth(15)?.parse().ok()?))
 }
 
-fn parent_of(pid: c_int) -> Option<c_int> {
-    let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
-    field(&status, "PPid:").map(|p| p as c_int)
+/// The process a task belongs to.
+fn tgid_of(tid: c_int) -> Option<c_int> {
+    let status = std::fs::read_to_string(format!("/proc/{tid}/status")).ok()?;
+    field(&status, "Tgid:").map(|p| p as c_int)
 }
 
 /// Thread id of the caller: what `TracerPid` of its tracees says.
@@ -333,32 +354,46 @@ fn shares_vm(a: c_int, b: c_int) -> Option<bool> {
     (r >= 0).then_some(r == 0)
 }
 
-/// Whether the system call `pid` is stopped in (`/proc/<pid>/syscall`) asked for `CLONE_VM`.
-/// `read_word` reads the first word of `struct clone_args` of `clone3`.
-fn call_shares_vm(line: &str, read_word: impl Fn(u64) -> Option<u64>) -> Option<bool> {
-    let mut words = line.split_whitespace();
-    let number: c_long = words.next()?.parse().ok()?;
+/// Whether a process creating call asked for `CLONE_VM`. `read_word` reads the first word of
+/// `struct clone_args` of `clone3`.
+fn call_shares_vm(
+    number: c_long,
+    first: u64,
+    read_word: impl Fn(u64) -> Option<u64>,
+) -> Option<bool> {
     #[cfg(target_arch = "x86_64")]
     if number == SYS_VFORK {
         return Some(true);
     }
-    let first = u64::from_str_radix(words.next()?.strip_prefix("0x")?, 16).ok()?;
     let flags = match number {
         SYS_CLONE => first,
         SYS_CLONE3 => read_word(first)?,
+        // fork, or a 32-bit call: no proof of a shared space.
         _ => return None,
     };
     Some(flags & CLONE_VM != 0)
 }
 
-/// [`call_shares_vm`] of a parent stopped at its `vfork` event.
+/// [`call_shares_vm`] of a task stopped at its fork, vfork or clone event. Registers and memory
+/// are read with ptrace, which the tracer may do even when the task is not dumpable (then
+/// `/proc/<pid>/syscall` and `kcmp` are refused). `None` for a 32-bit program.
 fn clone_shares_vm(parent: c_int) -> Option<bool> {
-    let line = std::fs::read_to_string(format!("/proc/{parent}/syscall")).ok()?;
-    call_shares_vm(&line, |address| {
-        let mem = std::fs::File::open(format!("/proc/{parent}/mem")).ok()?;
-        let mut word = [0u8; 8];
-        std::os::unix::fs::FileExt::read_exact_at(&mem, &mut word, address).ok()?;
-        Some(u64::from_ne_bytes(word))
+    let mut regs = [0u64; REGS.0];
+    let mut io = IoVec {
+        base: regs.as_mut_ptr(),
+        len: size_of_val(&regs),
+    };
+    // SAFETY: GETREGSET writes at most `io.len` bytes into `regs`.
+    let r = unsafe { ptrace(PTRACE_GETREGSET, parent, NT_PRSTATUS, &mut io as *mut IoVec) };
+    if r != 0 || io.len != size_of_val(&regs) {
+        return None;
+    }
+    call_shares_vm(regs[REGS.1] as c_long, regs[REGS.2], |address| {
+        let mut word = 0u64;
+        let (request, pid) = (PTRACE_PEEKDATA, parent as c_long);
+        // SAFETY: the raw PEEKDATA call writes one word into `word`.
+        let r = unsafe { syscall(SYS_PTRACE, request, pid, address, &mut word as *mut u64) };
+        (r == 0).then_some(word)
     })
 }
 
@@ -453,8 +488,13 @@ struct Tree {
     unannounced: HashSet<c_int>,
     /// Unannounced tasks that already ended: their fork event must not revive them.
     ended_early: HashSet<c_int>,
-    /// `vfork` children that still run in their parent's memory (`CLONE_VM`).
-    borrowing: HashSet<c_int>,
+    /// Memory space of each live process: processes that share one (`CLONE_VM`) have the same.
+    spaces: HashMap<c_int, u64>,
+    last_space: u64,
+    /// Unannounced tasks still stopped at their first stop: they have run nothing.
+    held: HashMap<c_int, Instant>,
+    /// Unannounced tasks that ran because their creator's event did not come in time.
+    released: HashSet<c_int>,
     /// Last CPU times seen per live process.
     cpu: HashMap<c_int, CpuTime>,
     /// `(user, system)` nanoseconds of the processes that ended.
@@ -479,14 +519,41 @@ impl Tree {
         }
         self.live.insert(tid);
         self.total += 1;
+        self.new_space(tid);
         true
+    }
+
+    /// The process runs in a memory space of its own: it is new, or has just called `execve`.
+    fn new_space(&mut self, pid: c_int) {
+        self.last_space += 1;
+        self.spaces.insert(pid, self.last_space);
+    }
+
+    /// Bytes of the tree, each memory space once. A space lasts while any process runs in it,
+    /// whichever created it.
+    fn memory(&self) -> u64 {
+        let mut spaces: HashMap<u64, u64> = HashMap::new();
+        for &pid in &self.live {
+            // Not run yet: nothing of its own, and it may still prove to share its creator's.
+            if self.held.contains_key(&pid) {
+                continue;
+            }
+            let space = self.spaces.get(&pid).copied().unwrap_or(0);
+            let bytes = spaces.entry(space).or_default();
+            if *bytes == 0 {
+                *bytes = memory_bytes(pid);
+            }
+        }
+        spaces.values().sum()
     }
 
     fn gone(&mut self, tid: c_int) {
         if self.unannounced.remove(&tid) {
             self.ended_early.insert(tid);
         }
-        self.borrowing.remove(&tid);
+        self.held.remove(&tid);
+        self.released.remove(&tid);
+        self.spaces.remove(&tid);
         self.tasks.remove(&tid);
         self.starting.remove(&tid);
         if self.live.remove(&tid)
@@ -842,6 +909,7 @@ impl Watch<'_> {
                 next_sample = now + SAMPLE;
                 self.sample();
             }
+            self.release(now);
             match next_event() {
                 Next::Event(tid, wait) => self.handle(tid, wait),
                 Next::Idle => std::thread::sleep(IDLE),
@@ -858,21 +926,11 @@ impl Watch<'_> {
 
     /// Memory and CPU of the whole tree.
     fn sample(&mut self) {
-        let mut bytes = 0;
         let live: Vec<c_int> = self.tree.live.iter().copied().collect();
         for pid in live {
-            // A vfork child that still runs in its parent's memory has none of its own. Until
-            // the fork event says what a child is, the kernel is asked.
-            let borrowed = self.tree.borrowing.contains(&pid)
-                || self.tree.unannounced.contains(&pid)
-                    && parent_of(pid).is_none_or(|p| {
-                        self.tree.live.contains(&p) && shares_vm(p, pid).unwrap_or(true)
-                    });
-            if !borrowed {
-                bytes += memory_bytes(pid);
-            }
             self.tree.read_cpu(pid);
         }
+        let bytes = self.tree.memory();
         self.tree.peak_bytes = self.tree.peak_bytes.max(bytes);
         self.check_memory(bytes);
         self.check_cpu();
@@ -898,21 +956,51 @@ impl Watch<'_> {
         }
     }
 
+    /// Lets a task run whose creator was killed before reporting it.
+    fn release(&mut self, now: Instant) {
+        let due: Vec<c_int> = (self.tree.held.iter())
+            .filter(|(_, since)| now.duration_since(**since) >= HOLD)
+            .map(|(&tid, _)| tid)
+            .collect();
+        for tid in due {
+            self.tree.held.remove(&tid);
+            self.tree.released.insert(tid);
+            resume(tid, 0);
+        }
+    }
+
     /// The fork event of a parent: its child may have been seen, or even have ended, already.
-    fn announced(&mut self, parent: c_int, child: c_int, vfork: bool) {
+    fn announced(&mut self, parent: c_int, child: c_int) {
         if self.tree.ended_early.remove(&child) {
             return;
         }
         if !self.tree.unannounced.remove(&child) {
             self.admit(child);
         }
-        // `vfork` only makes the parent wait; the memory is shared only with `CLONE_VM`.
-        if vfork
+        // A released child may have called `execve` since: it keeps its own space. Without
+        // proof of a shared space the child is counted on its own.
+        if !self.tree.released.remove(&child)
+            && self.tree.live.contains(&child)
             && shares_vm(parent, child)
                 .or_else(|| clone_shares_vm(parent))
-                .unwrap_or(true)
+                .unwrap_or(false)
         {
-            self.tree.borrowing.insert(child);
+            let space = tgid_of(parent).and_then(|p| self.tree.spaces.get(&p).copied());
+            if let Some(space) = space {
+                self.tree.spaces.insert(child, space);
+            }
+        }
+        if self.tree.held.remove(&child).is_some() {
+            self.carry_on(child, 0, 0);
+        }
+    }
+
+    /// A task stays stopped, unable to act, once the run is over; it only gets killed.
+    fn carry_on(&mut self, tid: c_int, sig: c_int, event: c_int) {
+        if self.outcome.is_none() || event == EVENT_EXIT {
+            resume(tid, sig);
+        } else {
+            kill_traced(tid, self.tracer);
         }
     }
 
@@ -945,22 +1033,25 @@ impl Watch<'_> {
         }
         let mut deliver = 0;
         match event {
-            EVENT_FORK | EVENT_VFORK | EVENT_CLONE => {
-                self.announced(tid, event_message(tid), event == EVENT_VFORK)
-            }
+            EVENT_FORK | EVENT_VFORK | EVENT_CLONE => self.announced(tid, event_message(tid)),
             EVENT_EXEC => {
                 // A thread that execs takes the leader's id; its old one is never reported.
                 let former = event_message(tid);
                 if former != tid {
                     self.tree.tasks.remove(&former);
                 }
-                self.tree.borrowing.remove(&tid);
+                self.tree.new_space(tid);
                 self.authorize(tid);
             }
             EVENT_EXIT => self.last_look(tid),
             0 => {
                 if sig == SIGSTOP && self.tree.starting.remove(&tid) {
-                    // The stop that every newly attached task starts with.
+                    // The stop that every newly attached task starts with. Before the
+                    // creator's event nothing says what this task is: it waits.
+                    if self.tree.unannounced.contains(&tid) && self.outcome.is_none() {
+                        self.tree.held.insert(tid, Instant::now());
+                        return;
+                    }
                 } else {
                     if sig == SIGXCPU {
                         self.hit(Outcome::CpuLimit);
@@ -970,12 +1061,7 @@ impl Watch<'_> {
             }
             _ => {}
         }
-        // A task stays stopped, unable to act, once the run is over; it only gets killed.
-        if self.outcome.is_none() || event == EVENT_EXIT {
-            resume(tid, deliver);
-        } else {
-            kill_traced(tid, self.tracer);
-        }
+        self.carry_on(tid, deliver, event);
     }
 
     /// The exit stop: the memory map and the CPU times are still readable.
@@ -1076,14 +1162,168 @@ mod tests {
     /// The fallback for kernels or containers that refuse `kcmp`.
     #[test]
     fn clone_flags_say_whether_memory_is_shared() {
-        let line = |n: c_long, first: u64| format!("{n} {first:#x} 0x0 0x0 0x0 0x0 0x0 0x0 0x0");
         let none = |_| None;
-        assert_eq!(call_shares_vm(&line(SYS_CLONE, 0x4111), none), Some(true));
-        assert_eq!(call_shares_vm(&line(SYS_CLONE, 0x4011), none), Some(false));
+        assert_eq!(call_shares_vm(SYS_CLONE, 0x4111, none), Some(true));
+        assert_eq!(call_shares_vm(SYS_CLONE, 0x4011, none), Some(false));
         let word = |a| (a == 0x1000).then_some(0x4100);
-        assert_eq!(call_shares_vm(&line(SYS_CLONE3, 0x1000), word), Some(true));
-        assert_eq!(call_shares_vm(&line(SYS_CLONE3, 0x2000), word), None);
-        assert_eq!(call_shares_vm("running", none), None);
+        assert_eq!(call_shares_vm(SYS_CLONE3, 0x1000, word), Some(true));
+        assert_eq!(call_shares_vm(SYS_CLONE3, 0x2000, word), None);
+        assert_eq!(call_shares_vm(-1, 0x100, none), None);
+    }
+
+    /// System time under a clock tick is user time: the CPU budget is never undercounted.
+    #[test]
+    fn cpu_split_takes_only_whole_ticks_of_system_time() {
+        let t = |system_ticks| CpuTime {
+            total_ns: 100_000_000,
+            system_ticks,
+        };
+        assert_eq!(t(0).split(10_000_000), (100_000_000, 0));
+        assert_eq!(t(3).split(10_000_000), (70_000_000, 30_000_000));
+        assert_eq!(t(99).split(10_000_000), (0, 100_000_000));
+    }
+
+    /// Runs `check` on a supervisor with an empty tree, to drive one step of it by hand.
+    fn with_watch(limits: Limits, check: impl FnOnce(&mut Watch<'_>)) {
+        let spec = Spec::command("true", &[]);
+        let mut report = SandboxReport::new(&spec, &limits);
+        check(&mut Watch {
+            spec: &spec,
+            limits: &limits,
+            policy: None,
+            report: &mut report,
+            tree: Tree {
+                tick_ns: 10_000_000,
+                ..Tree::default()
+            },
+            root: 0,
+            session: Session::new(0, 0),
+            tracer: thread_id(),
+            exit_code: None,
+            outcome: None,
+        });
+    }
+
+    /// The exit stop alone must see a peak and a CPU time that no sample saw.
+    #[test]
+    fn exit_stop_checks_peak_memory_and_cpu() {
+        let me = std::process::id() as c_int;
+        let big = Limits {
+            memory_mb: 1 << 20,
+            ..Limits::default()
+        };
+        let small = Limits {
+            memory_mb: 1,
+            ..Limits::default()
+        };
+        with_watch(small, |w| {
+            w.last_look(me);
+            assert_eq!(w.outcome, Some(Outcome::MemoryLimit), "peak at exit");
+        });
+        with_watch(big, |w| {
+            w.last_look(me);
+            assert!(w.tree.cpu[&me].total_ns > 0, "CPU clock not read at exit");
+            assert_eq!(w.outcome, None);
+        });
+        with_watch(big, |w| {
+            w.tree.dead_cpu.0 = 3_600_000_000_000;
+            w.last_look(me);
+            assert_eq!(w.outcome, Some(Outcome::CpuLimit), "CPU at exit");
+        });
+    }
+
+    /// A task that waits for its creator's event has no memory of its own yet.
+    #[test]
+    fn held_task_is_not_counted_and_a_released_one_is() {
+        let me = std::process::id() as c_int;
+        with_watch(Limits::default(), |w| {
+            w.tree.live.insert(me);
+            w.tree.new_space(me);
+            w.tree.held.insert(me, Instant::now());
+            assert_eq!(w.tree.memory(), 0);
+            w.tree.held.clear();
+            w.tree.unannounced.insert(me);
+            w.tree.released.insert(me);
+            assert!(w.tree.memory() > 0, "a released task counts");
+        });
+    }
+
+    /// The first stop of a task nobody announced yet holds it, until it has waited too long.
+    #[test]
+    fn a_task_waits_for_its_creator() {
+        let child = i32::MAX - 1;
+        with_watch(Limits::default(), |w| {
+            let stop = Wait::Stopped {
+                sig: SIGSTOP,
+                event: 0,
+            };
+            w.handle(child, stop);
+            assert!(w.tree.held.contains_key(&child));
+            w.release(Instant::now());
+            assert!(w.tree.held.contains_key(&child), "released at once");
+            w.release(Instant::now() + HOLD);
+            assert!(w.tree.released.contains(&child) && w.tree.held.is_empty());
+        });
+    }
+
+    /// The event of a parent that arrives after the child has ended does not bring it back.
+    #[test]
+    fn late_event_does_not_revive_an_ended_child() {
+        let child = i32::MAX - 1;
+        with_watch(Limits::default(), |w| {
+            w.tree.tasks.insert(child);
+            w.tree.unannounced.insert(child);
+            w.tree.gone(child);
+            w.announced(std::process::id() as c_int, child);
+            assert!(!w.tree.tasks.contains(&child));
+        });
+    }
+
+    /// Once the run is over a stopped task is killed, not resumed: it runs nothing more.
+    #[test]
+    fn a_task_is_not_resumed_after_the_outcome() {
+        let mut cmd = Command::new("true");
+        // SAFETY: a single system call between fork and exec.
+        unsafe {
+            cmd.pre_exec(|| {
+                ptrace(PTRACE_TRACEME, 0, 0usize, 0usize);
+                Ok(())
+            });
+        }
+        #[allow(clippy::zombie_processes, reason = "waited for with waitpid below")]
+        let child = cmd.spawn().expect("spawn");
+        let pid = child.id() as c_int;
+        let mut status = 0;
+        // SAFETY: waits for the child spawned above by this thread.
+        unsafe { waitpid(pid, &mut status, WALL) };
+        assert!(matches!(decode(status), Wait::Stopped { .. }));
+        with_watch(Limits::default(), |w| {
+            w.tree.tasks.insert(pid);
+            w.outcome = Some(Outcome::PolicyViolation);
+            w.handle(pid, decode(status));
+        });
+        // SAFETY: as above.
+        unsafe { waitpid(pid, &mut status, WALL) };
+        assert!(matches!(decode(status), Wait::Signaled(SIGKILL)));
+    }
+
+    /// Every pidfd taken to signal a process is closed again.
+    #[test]
+    fn no_pidfd_is_left_open() {
+        let mut other = Command::new("sleep").arg("30").spawn().expect("sleep");
+        let pid = other.id() as c_int;
+        let start = identity(pid).expect("running").2;
+        assert!(!kill_checked(pid, start, |_| false));
+        let line = format!("Pid:\t{pid}");
+        let left = std::fs::read_dir("/proc/self/fdinfo")
+            .expect("fdinfo")
+            .flatten()
+            .filter_map(|e| std::fs::read_to_string(e.path()).ok())
+            .filter(|s| s.lines().any(|l| l == line))
+            .count();
+        other.kill().expect("kill");
+        other.wait().expect("wait");
+        assert_eq!(left, 0, "pidfd left open");
     }
 
     /// `(leader, its start time, member)`: the leader has exited and been waited for.
