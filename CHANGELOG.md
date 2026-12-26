@@ -4,6 +4,21 @@ All notable changes to this project are documented here (Keep a Changelog, SemVe
 
 ## [Unreleased]
 
+### Added
+
+- `sandbox` runs on 64-bit Linux (x86 and ARM), backend `linux-ptrace-rlimit` (ADR 0011): the
+  same limits, `spawn_process` policy, `agent-auditor.sandbox.v1` report and exit codes as on
+  Windows. README lists what each limit does not reach, including one escape
+  (`clone(CLONE_UNTRACED)` plus `setsid`).
+- `SECURITY.md`.
+
+### Fixed
+
+- `make ci` on Linux: `make` and the git hooks no longer need a `python` command, clippy
+  no longer fails on imports used only by the Windows tests, and the panel tests are named one
+  by one (Node 24 does not take a directory).
+- `make test` builds the probe the sandbox tests launch before running them.
+
 ## [1.0.1] - 2026-12-16
 
 ### Security

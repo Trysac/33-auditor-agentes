@@ -16,7 +16,7 @@
 | S6 hardening before 1.0.0 | this file, H1-H14 | active |
 
 ## Out of Scope (S6)
-- Splitting `main.rs` into `cli/`, SARIF fingerprints, JSON Schema files, `cargo-semver-checks`, Cedar conformance, Linux sandbox backend: follow-ups (STATE.md).
+- Splitting `main.rs` into `cli/`, SARIF fingerprints, JSON Schema files, `cargo-semver-checks`, Cedar conformance: follow-ups (STATE.md). The Linux sandbox backend shipped later (ADR 0011).
 - Narrowing the library API: ADR 0010 declares it outside SemVer instead.
 - Version 1.0.0 itself: bumped in the §9 release commit, not in S6.
 

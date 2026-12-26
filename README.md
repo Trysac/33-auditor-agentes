@@ -3,7 +3,7 @@
 Security auditor for AI agents and MCP servers: static scan of manifests and agent configs, policy
 engine, attack tests and a Docker-free sandbox, with SARIF output and a trust badge.
 
-> Status: 1.0.0. Stages S1-S6 implemented (static scanner, policy engine, attack probes and trust score, Windows sandbox, badge, registry and panel, hardening). See [SPEC.md](SPEC.md) and [Compatibility](#compatibility).
+> Status: 1.0.0. Stages S1-S6 implemented (static scanner, policy engine, attack probes and trust score, Windows and Linux sandbox, badge, registry and panel, hardening). See [SPEC.md](SPEC.md) and [Compatibility](#compatibility).
 
 ![agent-auditor scanning a sample MCP config and exiting with the --fail-on status](docs/assets/demo.gif)
 
@@ -219,7 +219,7 @@ packages (`src/known_packages.rs`); there is no registry lookup.
 ## Sandbox (S4)
 
 `sandbox` runs one MCP server (from a client config) or any command under a Docker-free sandbox
-and reports how it ended (ADR 0008). The Windows backend is a Job Object: the command starts
+and reports how it ended (ADR 0008, ADR 0011). The Windows backend is a Job Object: the command starts
 suspended, joins the job, then resumes, so every process it starts is inside the job and none can
 break away.
 
@@ -239,7 +239,7 @@ break away.
 | `--format` | `text` \| `json` | `text` | `--format json` |
 | `--output` | file path | stdout | `--output target/sandbox.json` |
 
-What the sandbox does:
+What the sandbox does on Windows (Linux differences below):
 
 - Limits: job memory, job user CPU time, active process count, wall-clock timeout. The first limit
   hit ends the run (`memory-limit`, `cpu-limit`, `process-limit`, `timeout`) and the whole process
@@ -271,7 +271,31 @@ The sandbox limits resources only; it is not an isolation boundary. What it does
   and is decided by `spawn_process` like any other process.
 - Batch files (`.cmd`, `.bat`, as `npx` is on Windows) need `cmd /c`: run
   `agent-auditor sandbox -- cmd /c npx -y some-server`.
-- Linux and macOS have no backend yet: `sandbox` exits 3 naming ADR 0008 (decision D1 pending).
+- macOS and other platforms have no backend: `sandbox` exits 3 naming ADR 0008 and ADR 0011.
+
+### Linux
+
+On 64-bit x86 and ARM the backend (`linux-ptrace-rlimit`) traces every process of the tree with
+`ptrace` (ADR 0011). Flags, report, outcomes and exit codes are the same; it is not an isolation
+boundary either. A root command ended by a signal the sandbox did not send reports
+`128 + signal` as `exit_code`.
+
+| Limit | How it holds | Where it does not reach |
+|---|---|---|
+| `--timeout` | `SIGKILL` to every traced process, `setsid` or not, and to the rest of the session | see escapes below |
+| `--memory` | proportional set size plus swap of the tree, sampled every 10 ms, plus each process's peak at exit; `RLIMIT_DATA` = max(4 x limit, 4096) MiB per process | a run can overshoot between samples; kernel and file-cache memory are not counted |
+| `--cpu-seconds` | user time of all processes, sampled and read at exit; `RLIMIT_CPU` = limit + 1 s per process | overshoots by the sampling interval; system time is only bounded by the per-process rlimit |
+| `--processes` | live processes of the tree (threads do not count), checked before a new one runs | `RLIMIT_NPROC` (user's tasks + 4096) is only a brake: it counts the whole user and root ignores it |
+| `--policy` | `spawn_process` decided at every `execve`, before the new program's first instruction | a fork without exec is not a new decision; a script is decided by its interpreter's name |
+
+- Environment: cleared, then `PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TZ` from the host and `HOME`,
+  `TMPDIR`, `TEMP`, `TMP` set to the working directory, then `--inherit-env`, `env`, `--env`.
+- If the sandbox itself is killed, the whole tree dies with it (`PTRACE_O_EXITKILL`).
+- Escape: a child created with `clone(CLONE_UNTRACED)` is not traced. It is still killed if it
+  stays in the session; if it also calls `setsid`, it escapes and survives the run.
+- Programs inside cannot use `ptrace` (strace, debuggers), and set-user-ID programs gain nothing.
+- Where the sandbox may not trace its own child (Yama `ptrace_scope` 3, a strict seccomp
+  profile, the sandbox itself under `strace`) it exits 3.
 
 `passed` is true only when the command exited with code 0 and no limit or policy event happened.
 JSON output (schema `agent-auditor.sandbox.v1`) has, in order: `schema`, `tool_version`,
@@ -421,7 +445,8 @@ Text output is for humans and may change in a minor release. The Rust library AP
   adds pending CI run lines to `devlog/ci.jsonl` and runs gitleaks). A push leaves the tree clean.
 - `make ci` = format check, clippy with `-D warnings`, the test suite, corpus metrics, panel
   tests, the Python script tests (`tests/test_*.py`) and gitleaks. No GitHub Actions: every check runs locally.
-- After a fresh clone, run `cargo build --examples` once: the Windows sandbox tests launch `target/debug/examples/sandbox_probe.exe` and do not build it.
+- The sandbox tests launch `target/debug/examples/sandbox_probe` (`.exe` on Windows), which `cargo test` does not rebuild: `make test` and `make ci` build it first; run `cargo build --examples` before a bare `cargo test`.
+- On Linux `make` uses `python3`; the sandbox tests also need `sh`, `true`, `touch` and `python3`.
 - Maintainer tracking notes: see [docs/tracking.md](docs/tracking.md).
 - Public repo: no secrets, personal paths or real configs in commits, fixtures or logs.
 
