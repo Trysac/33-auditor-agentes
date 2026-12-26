@@ -47,8 +47,13 @@ Option 3, raw libc FFI, no new dependency (`src/sandbox/linux.rs`), 64-bit x86 a
   after checking in `/proc` that the pid is still the same process and belongs to the run; a
   pidfd taken before the check keeps a reused pid from receiving the signal. Once the root has
   been waited for, its session is swept only while a member seen in it is still there.
-- A `vfork` child is left out of the memory sum only if it shares its parent's memory
-  (`kcmp`, or the clone flags of the stopped parent).
+- Memory is summed once per memory space. A new process shares its creator's space only if
+  that is proven (`kcmp`, or the clone flags read from the registers of the stopped creator,
+  which works for undumpable processes too); `execve` gives it a space of its own. The space
+  counts while any process runs in it. A task seen before its creator's event stays stopped
+  until the event arrives, at most 50 ms.
+- With `clone3` and no `kcmp`, the flags are read from the creator's memory: another thread of
+  the creator that rewrites them in that instant could hide the child's memory.
 - A POSIX timer sends `SIGCONT` to the sandbox if the supervisor stops running (a tracee can
   send it `SIGSTOP`).
 - Same report (`agent-auditor.sandbox.v1`) and exit codes; `backend` is `linux-ptrace-rlimit`.

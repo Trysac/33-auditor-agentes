@@ -21,6 +21,8 @@ All notable changes to this project are documented here (Keep a Changelog, SemVe
   own memory is counted; children shorter than a clock tick count for `--cpu-seconds`; a tracee
   that stops the sandbox no longer stops the timeout; a huge `--timeout` is an error instead of a
   panic; safer signalling when a pid is reused.
+- Linux sandbox: memory shared with `CLONE_VM` is counted once, and still counted when the
+  creator dies or is undumpable.
 - `make test` builds the probe the sandbox tests launch before running them.
 
 ## [1.0.1] - 2026-12-16
