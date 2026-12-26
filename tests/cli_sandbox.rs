@@ -1,9 +1,8 @@
 //! S4 T4-T5 (X9-X14): `agent-auditor sandbox` command contract and exit codes.
 
+#[cfg(any(windows, target_os = "linux"))]
 mod common;
 
-use common::TempTree;
-use serde_json::Value;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
@@ -98,7 +97,9 @@ fn unsupported_platform_exits_three() {
 
 #[cfg(any(windows, target_os = "linux"))]
 mod backend {
+    use super::common::TempTree;
     use super::*;
+    use serde_json::Value;
 
     /// A host variable the sandbox does not copy as is.
     const HOST_VAR: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
