@@ -4,6 +4,8 @@ All notable changes to this project are documented here (Keep a Changelog, SemVe
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-26
+
 ### Added
 
 - `sandbox` runs on 64-bit Linux (x86 and ARM), backend `linux-ptrace-rlimit` (ADR 0011): the
@@ -24,6 +26,11 @@ All notable changes to this project are documented here (Keep a Changelog, SemVe
 - Linux sandbox: memory shared with `CLONE_VM` is counted once, and still counted when the
   creator dies or is undumpable.
 - `make test` builds the probe the sandbox tests launch before running them.
+
+### Notes
+
+- The test suite ran on Linux only for this release; the Windows build was checked with cross-target
+  clippy, not run.
 
 ## [1.0.1] - 2026-12-16
 

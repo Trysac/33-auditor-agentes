@@ -1,18 +1,18 @@
 # Auditor de agentes y MCP — state
 
-Last update: 2026-12-26 (Linux sandbox backend on `feat/linux-sandbox`, D1; before: v1.0.1)
-Phase: closed — 1.0.0 tagged `v1.0.0`
+Last update: 2026-12-26 (Linux sandbox backend merged, v1.1.0; before: v1.0.1)
+Phase: closed — 1.1.0 tagged `v1.1.0`
 
 ## Estado: CERRADO EN CÓDIGO (2026-12-16)
 
 ## Falta (Miguel)
-- [ ] Revisar y fusionar `feat/linux-sandbox` (CI en Linux y backend Linux hechos, ADR 0011); correr `make ci` en Windows antes de fusionar
+- [ ] Correr `make ci` en Windows sobre `v1.1.0`: en esta versión solo se ejecutó en Linux (para Windows, solo clippy cruzado)
 - [ ] Publicar en crates.io y desplegar el panel — `cargo publish` con tu token y el despliegue del panel — credenciales y cuentas solo de Miguel
 - [ ] Visibilidad del repositorio — está PÚBLICO; decidir si se mantiene — decisión del propietario (no se cambió)
 - [ ] Revisión independiente (diff-reviewer) de `v1.0.0..v1.0.1` — lanzarla desde la sesión gestora y sustituir `docs/review/independent-review-2026-12-16.md` — los subagentes no pueden lanzar subagentes
 
 ## Waiting on Miguel
-- D1 (odd/tasks/docker-phase.md): done on `feat/linux-sandbox`; review and merge. needs-miguel.
+- D1 (odd/tasks/docker-phase.md): done and merged in v1.1.0 after an independent review.
 - R1 (odd/tasks/b6-hardening.md), docs/handoff/miguel-checklist.md. needs-miguel: crates.io publish (account and API token), panel deploy (hosting account). The GitHub release of `v1.0.0` was reserved to Miguel in the original brief; the 2026-11-30 delegation does not name it, so it stays here until Miguel confirms (tag `v1.0.0` is already pushed).
 
 ## Blocked

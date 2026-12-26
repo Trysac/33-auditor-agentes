@@ -3,7 +3,7 @@
 Security auditor for AI agents and MCP servers: static scan of manifests and agent configs, policy
 engine, attack tests and a Docker-free sandbox, with SARIF output and a trust badge.
 
-> Status: 1.0.0. Stages S1-S6 implemented (static scanner, policy engine, attack probes and trust score, Windows and Linux sandbox, badge, registry and panel, hardening). See [SPEC.md](SPEC.md) and [Compatibility](#compatibility).
+> Status: 1.1.0. Stages S1-S6 implemented (static scanner, policy engine, attack probes and trust score, Windows and Linux sandbox, badge, registry and panel, hardening). See [SPEC.md](SPEC.md) and [Compatibility](#compatibility).
 
 ![agent-auditor scanning a sample MCP config and exiting with the --fail-on status](docs/assets/demo.gif)
 
@@ -53,7 +53,7 @@ fail (exit 1) unless `--fail-on none`; `attack` exits 1 too.
 ```json
 {
   "schema": "agent-auditor.scan.v1",
-  "tool_version": "1.0.0",
+  "tool_version": "1.1.0",
   "files_scanned": 1,
   "findings": [],
   "skipped": [{ "file": "docs/AGENTS.md", "reason": "too_large" }]
